@@ -24,7 +24,9 @@ Attack routines, saves and class math are done by scripts instead of by the mode
 bash tools/gm-rules.sh setup-2e ~/Downloads/adnd2e_pages_current.xml.7z
 ```
 
-**Faster turns.** With book search installed, the autosave loaded an embedding model after every turn. It no longer does: on our machine that step went from about 12 seconds to under one. Moving to a new place takes about half as long, and several dice can be rolled in one command.
+**Faster turns.** With book search installed, the autosave loaded an embedding model after every turn. It no longer does: on our machine that step went from about 12 seconds to under one. Searching the book or moving to a new place went from about 8 seconds to 2, with the same results. Several dice can be rolled in one command.
+
+**A fuller status bar.** Saves, skills, main weapon, readied or prepared powers, party health and the current fight, so the GM no longer repeats your sheet in every reply.
 
 **Cleanup.** Text copied from a commercial novel in the test data was replaced with original lines, and an unused music track was removed.
 
