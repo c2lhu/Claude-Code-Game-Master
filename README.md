@@ -254,6 +254,10 @@ Installed automatically during setup via [uv](https://docs.astral.sh/uv/):
 
 Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — free to share and adapt for non-commercial use. See [LICENSE](LICENSE) for details.
 
+**This is a modified fork** of [Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by Sean Stobo, shared under the same license. Changed since December 2026: D&D 3.5 and AD&D 2nd Edition as playable editions, and faster turns. The full list is in the commit history. The original author does not endorse this fork.
+
+Dungeons & Dragons is a trademark of Wizards of the Coast. This is an unofficial, non-commercial fan project, not affiliated with or endorsed by them. The editions added here ship no rulebook text: rules are looked up from sources you provide or that are freely available online.
+
 ---
 
 Built by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/). Your story awaits. Run `/gm` to begin.
