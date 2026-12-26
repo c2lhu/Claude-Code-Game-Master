@@ -98,7 +98,7 @@ IFS=$'\x1f' read -r NAME RACE CLASS LEVEL AC TOUCH FLAT THAC0 GP HP_CUR HP_MAX X
 )
 
 # Conditions array -> status label; fall back to HP-derived state.
-CONDS=$(jq -r '(.conditions // []) | map(tostring | sub("\\s*\\(.*$"; "")) | join(", ")' "$CHAR" 2>/dev/null)
+CONDS=$(jq -r '(.conditions // []) | map(tostring | select(test("^expended:"; "i") | not) | sub("\\s*\\(.*$"; "")) | join(", ")' "$CHAR" 2>/dev/null)
 
 # --- Overview fields (location/time/date) -----------------------------------
 DATE="" ; TOD="" ; OLOC=""
@@ -133,8 +133,33 @@ fi
 case "$LIFE" in disabled|dying|dead) STATE="$(printf '%s' "$LIFE" | tr '[:lower:]' '[:upper:]')"; STATEC="${BOLD}${RED}" ;; esac
 
 # Edition extras, only when the sheet has them.
+# Effects carry their numbers in their text: "Magic Circle vs Evil (+2 AC, +2 saves)".
+# Lines "ac<US>..." and "saves<US>..." say what they come to (same rules as
+# game_core.effect_bonus; a plus is better protection, also for AD&D's low AC).
+AC_NOW="" ; SAVES_NOW=""
+while IFS=$'\x1f' read -r TAG TEXT; do
+    case "$TAG" in ac) AC_NOW="$TEXT" ;; saves) SAVES_NOW="$TEXT" ;; esac
+done < <(
+    jq -r '
+      def bonus(what): [ (.conditions // [])[] | tostring
+          | {n: ((capture("(?<n>[+-]\\d+)\\s+(to\\s+)?" + what + "\\b"; "i") | .n | ltrimstr("+") | tonumber) // 0),
+             v: ((split("(")[0] | capture("\\b(vs\\.?|against)\\s+(?<v>.+)"; "i") | .v | sub("\\s+$"; "")) // "")} ]
+        | group_by(.v) | map({v: .[0].v, n: (map(.n) | add)}) | map(select(.n != 0));
+      def signed: if . > 0 then "+\(.)" else "\(.)" end;
+      (if .thac0 != null then -1 else 1 end) as $dir
+      | (bonus("AC")) as $ac | (($ac | map(select(.v == "") | .n))[0] // 0) as $all
+      | (if (.ac | type) == "number" and ($ac | length) > 0 then
+           "ac\u001f" + ([ (if $all != 0 then "\(.ac + $dir * $all)" else empty end),
+                          (.ac as $b | $ac[] | select(.v != "") | "\($b + $dir * ($all + .n)) vs \(.v)") ] | join(", "))
+         else empty end),
+        (bonus("saves") | select(length > 0)
+         | "saves\u001f" + (map((.n | signed) + (if .v != "" then " vs \(.v)" else "" end)) | join(", ")))
+    ' "$CHAR" 2>/dev/null
+)
+
 ACX="$AC"
-[ -n "$TOUCH$FLAT" ] && ACX="$AC ${DIM}(touch ${TOUCH:-?}, flat ${FLAT:-?})${RESET}"
+[ -n "$AC_NOW" ] && ACX="$AC → ${BOLD}${AC_NOW}${RESET}"
+[ -n "$TOUCH$FLAT" ] && ACX="$ACX ${DIM}(touch ${TOUCH:-?}, flat ${FLAT:-?})${RESET}"
 [ -n "$THAC0" ] && ACX="$ACX ${SEPV} ${DIM}THAC0${RESET} $THAC0"
 XPX="$XP_CUR"
 [ "$XP_NEXT" != 0 ] && XPX="$XP_CUR/$XP_NEXT"
@@ -173,7 +198,12 @@ done < <(
             | map("\(.key | cap) \(.value | signed)") | join(", ") | select(. != "") | "skills\u001f" + .)
          else empty end),
         ([list("equipment")[] | select(test("\\d*d\\d"))][0] // empty | "weapon\u001f" + .),
-        (feature("readied|prepared|memorized") | "ready\u001f" + .),
+        # "Expended: Sudden Leap" among the conditions takes it off the ready list
+        ([(.conditions // [])[] | tostring | select(test("^expended:"; "i")) | sub("^[^:]*:\\s*"; "") | ascii_downcase] as $spent
+         | feature("readied|prepared|memorized") | split(", ")
+         | map(select((ascii_downcase | IN($spent[])) | not)) as $left
+         | "ready\u001f" + (if ($left | length) > 0 then ($left | join(", ")) else "none" end)
+           + (if ($spent | length) > 0 then "  (\($spent | length) spent)" else "" end)),
         (feature("spell slots|slots") | "slots\u001f" + .),
         (feature("stances?") | "stance\u001f" + .),
         # "Feats: A, B" or one "Feat: A" per line; long asides and rules text are dropped
@@ -210,14 +240,19 @@ if [ -s "$CAMP/combat_state.json" ]; then
     FIGHT=$(jq -r '
         select(((.combatants // []) | length) > 0)
         | (.turn_index // 0) as $t
-        | "Round \(.round // 1): " + ([.combatants | to_entries[]
+        | def away: .left == true or ((.conditions // []) | any(tostring | ascii_downcase
+              | test("^\\s*(escaped|fled|gone|left|captured|surrendered)\\s*$")));
+          def down: .side != "party" and .hp_current <= 0;
+        "Round \(.round // 1): " + ([.combatants | to_entries[] | select(.value | (away or down) | not)
             | .value as $c | ($c.hp_current / ([$c.hp_max, 1] | max)) as $r
             | (if .key == $t then "▶ " else "" end) + $c.name
               # hit points of heroes are on the lines above, from their own sheets
               + (if $c.side == "party" then "" else " [" + (if $r <= 0 then "Down" elif $r < 0.25 then "Critical" elif $r < 0.5 then "Bloodied"
                  elif $r <= 0.75 then "Wounded" else "Healthy" end)
               + (if (($c.conditions // []) | length) > 0 then ", " + ($c.conditions | join(", ")) else "" end) + "]" end)]
-            | join("  "))' "$CAMP/combat_state.json" 2>/dev/null)
+            | join("  "))
+          + ([.combatants[] | select((away | not) and down)] | length | if . > 0 then "  💀 \(.)" else "" end)
+        ' "$CAMP/combat_state.json" 2>/dev/null)
 fi
 
 # fact <label> <text>: a dim label and its text, on at most two lines of the
@@ -250,7 +285,7 @@ printf '%s\n' "$L1"
 printf '%s\n' "$L2"
 
 fact "Effects" "$CONDS"
-LINE="$SAVES"
+LINE="$SAVES${SAVES_NOW:+  ($SAVES_NOW)}"
 [ -n "$INIT" ] && LINE="${LINE:+$LINE  │  }Initiative $INIT"
 [ -n "$MOVE" ] && LINE="${LINE:+$LINE  │  }Move $MOVE"
 fact "Saves" "$LINE"

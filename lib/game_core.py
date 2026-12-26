@@ -14,6 +14,7 @@ Stat names, combat feel, signature systems, and the choice of progression model 
 BESPOKE PER WORLD (a World Kit configures them). dice.py is the only RNG.
 """
 
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -203,6 +204,36 @@ def add_condition(conditions: List[str], condition: str) -> List[str]:
     if condition and condition not in out:
         out.append(condition)
     return out
+
+
+_EFFECT = r"([+-]\d+)\s+(?:to\s+)?{}\b"
+
+
+def effect_bonus(conditions: List[str], what: str) -> Dict[str, int]:
+    """What the active effects add to `what` ('AC', 'saves'), read from their text.
+
+    'Shield of Faith (+2 AC)' always counts; 'Magic Circle vs Evil (+2 AC)' only
+    against evil. Returns {'': always, 'Evil': extra against evil, ...} without
+    zeroes. Effects are summed: whoever writes one leaves out what doesn't stack.
+    """
+    out: Dict[str, int] = {}
+    for text in conditions or []:
+        found = re.search(_EFFECT.format(what), str(text), re.I)
+        if found:
+            name = str(text).split("(")[0]
+            versus = re.search(r"\b(?:vs\.?|against)\s+(.+)", name, re.I)
+            key = versus.group(1).strip() if versus else ""
+            out[key] = out.get(key, 0) + int(found.group(1))
+    return {k: v for k, v in out.items() if v}
+
+
+def live_ac(base: int, conditions: List[str], low_is_good: bool = False) -> str:
+    """'21', '19 (base 21)', '21, 23 vs Evil': AC with the active effects in it.
+    A plus always means better protected, also where low AC is good (AD&D)."""
+    bonus, sign = effect_bonus(conditions, "AC"), -1 if low_is_good else 1
+    now = base + sign * bonus.pop("", 0)
+    text = str(now) + (f" (base {base})" if now != base else "")
+    return ", ".join([text] + [f"{now + sign * v} vs {k}" for k, v in bonus.items()])
 
 
 def remove_condition(conditions: List[str], condition: str) -> List[str]:

@@ -135,7 +135,7 @@ def test_heroes_hover_at_deaths_door_and_enemies_die_at_zero(world2e):
     assert cm.modify_hp("Orc", -9)["hp_current"] == 0
     assert cm.modify_hp("Squire", -9)["hp_current"] == -4
     header = cm.header()
-    assert "Orc: 0/5 HP, AC 10 💀" in header and "Squire: -4/5 HP, AC 10 [dying]" in header
+    assert "💀 Orc" in header and "Squire: -4/5 HP, AC 10 [dying]" in header
 
 
 def test_gritty_is_death_at_zero():

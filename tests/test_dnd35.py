@@ -158,9 +158,9 @@ def test_enemy_and_party_member_go_below_zero(world35, capsys):
     cm.start()
     cm.add_combatant("Orc", 5)
     assert cm.modify_hp("Orc", -8)["hp_current"] == -3
-    assert "[dying]" in cm.header()
+    assert "💀 Orc [dying, -3]" in cm.header()
     cm.modify_hp("Orc", -50)
-    assert "💀" in cm.header()
+    assert cm.header().endswith("💀 Orc")
 
     nm = NPCManager(world35)
     nm.create_npc("Test Ally", "a test ally", "friendly")

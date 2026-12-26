@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager
-from game_core import apply_harm, heal, hp_state, add_condition, remove_condition
+from game_core import apply_harm, heal, hp_state, live_ac, add_condition, remove_condition
 from world_kit import WorldKit
 
 
@@ -114,14 +114,74 @@ class CombatManager(EntityManager):
         self._save(data)
         return c
 
+    # Conditions that mean the combatant is no longer here.
+    LEFT = {'escaped', 'fled', 'gone', 'left', 'captured', 'surrendered'}
+
+    def _left(self, c) -> bool:
+        return bool(c.get('left')) or any(str(x).strip().lower() in self.LEFT for x in c.get('conditions') or [])
+
+    def _acts(self, c) -> bool:
+        """Does this one still get turns? Fallen enemies don't; a hero does until
+        dead, because someone who is dying still rolls for it."""
+        if self._left(c):
+            return False
+        hp, state = c.get('hp_current', 1), hp_state(c.get('hp_current', 1), self._fate(c)[0])
+        if c.get('side', 'enemy') == 'party':
+            return state != 'dead'
+        return hp > 0 or state == 'disabled'
+
+    def leave(self, name: str) -> Optional[Dict[str, Any]]:
+        """Take someone who fled or gave up out of the order (they stay on record)."""
+        data = self._load()
+        c = self._find(data, name)
+        if c is None:
+            return None
+        c['left'] = True
+        self._save(data)
+        return c
+
+    def next_round(self) -> Dict[str, Any]:
+        """Everyone has acted: straight to the top of the next round."""
+        data = self._load()
+        if data.get('combatants'):
+            data['round'] = data.get('round', 1) + 1
+            data['turn_index'] = next((i for i, c in enumerate(data['combatants']) if self._acts(c)), 0)
+            self._save(data)
+        return data
+
+    def _sheets(self) -> Dict[str, Dict[str, Any]]:
+        """Sheets of the heroes by lowercase name, for their AC as it is now."""
+        out = {}
+        pc = self.json_ops.load_json("character.json") or {}
+        if pc.get('name'):
+            out[pc['name'].lower()] = pc
+        for name, npc in (self.json_ops.load_json("npcs.json") or {}).items():
+            if isinstance(npc, dict) and npc.get('is_party_member'):
+                out[name.lower()] = npc.get('character_sheet') or {}
+        return out
+
+    def _ac(self, c, sheets) -> str:
+        """The tracker's AC for an enemy, the sheet's with its effects for a hero."""
+        base, conditions = c['ac'], c.get('conditions') or []
+        if c.get('side') == 'party':
+            name = c['name'].lower()
+            sheet = sheets.get(name) or next((s for n, s in sheets.items() if n.split()[0] == name.split()[0]), {})
+            if isinstance(sheet.get('ac'), int):
+                base = sheet['ac']
+            conditions = conditions + list(sheet.get('conditions') or [])
+        return live_ac(base, conditions, low_is_good=self._low_first())
+
     def next_turn(self) -> Dict[str, Any]:
         data = self._load()
         n = len(data.get('combatants', []))
         if n == 0:
             return data
-        data['turn_index'] = (data.get('turn_index', 0) + 1) % n
-        if data['turn_index'] == 0:
-            data['round'] = data.get('round', 1) + 1
+        for _ in range(n):              # past the fallen and the fled
+            data['turn_index'] = (data.get('turn_index', 0) + 1) % n
+            if data['turn_index'] == 0:
+                data['round'] = data.get('round', 1) + 1
+            if self._acts(data['combatants'][data['turn_index']]):
+                break
         self._save(data)
         return data
 
@@ -130,6 +190,7 @@ class CombatManager(EntityManager):
         summary = {
             'rounds': data.get('round', 1),
             'combatants': [c['name'] for c in data.get('combatants', [])],
+            'left': [c['name'] for c in data.get('combatants', []) if self._left(c)],
             'defeated': [c['name'] for c in data.get('combatants', []) if c.get('hp_current', 1) <= 0],
         }
         self._save({})  # clear — combat is over
@@ -143,19 +204,31 @@ class CombatManager(EntityManager):
             return "(no active combat)"
         lines = [f"⚔ COMBAT — Round {data.get('round', 1)}"
                  + (" (lowest initiative first; re-roll each round)" if self._low_first() else "")]
-        shown = set()
+        shown, fallen, gone, sheets = set(), [], [], self._sheets()
         for i, c in enumerate(data['combatants']):
+            if self._left(c):
+                gone.append(c['name'])
+                continue
+            if c.get('side', 'enemy') == 'enemy' and not self._acts(c):
+                lethality, floor = self._fate(c)
+                dying = floor < 0 and hp_state(c['hp_current'], lethality) == 'dying'
+                fallen.append(c['name'] + (f" [dying, {c['hp_current']}]" if dying else ""))
+                continue
             marker = '>' if i == data.get('turn_index', 0) else ' '
             # Only a negative-hp kit has states between standing and dead.
             lethality, floor = self._fate(c)
             down = {'ok': '', 'disabled': ' [disabled]', 'dead': ' 💀',
                     'dying': ' [dying]' if floor < 0 else ' 💀'}[hp_state(c.get('hp_current', 1), lethality)]
             cond = f" [{', '.join(c['conditions'])}]" if c.get('conditions') else ""
-            lines.append(f"{marker} {c['name']}: {c['hp_current']}/{c['hp_max']} HP, AC {c['ac']}{cond}{down}")
+            lines.append(f"{marker} {c['name']}: {c['hp_current']}/{c['hp_max']} HP, AC {self._ac(c, sheets)}{cond}{down}")
             stats = c.get('stats')
             if stats and (i == data.get('turn_index', 0) or (full and stats not in shown)):
                 shown.add(stats)
                 lines.append(f"    {stats}")
+        if fallen:
+            lines.append(f"  💀 {', '.join(fallen)}")
+        if gone:
+            lines.append(f"  Left: {', '.join(gone)}")
         return "\n".join(lines)
 
 
@@ -176,6 +249,8 @@ def main():
     p = sub.add_parser('hp'); p.add_argument('name'); p.add_argument('delta', type=int)
     p = sub.add_parser('condition'); p.add_argument('name'); p.add_argument('op', choices=['add', 'remove']); p.add_argument('condition')
     sub.add_parser('next-turn')
+    sub.add_parser('next-round')
+    p = sub.add_parser('leave', help='fled or surrendered: out of the order'); p.add_argument('names', nargs='+')
     sub.add_parser('header')
     sub.add_parser('status')
     sub.add_parser('end')
@@ -205,6 +280,11 @@ def main():
         out = m.set_condition(args.name, args.op, args.condition)
     elif args.action == 'next-turn':
         out = m.next_turn()
+    elif args.action == 'next-round':
+        out = m.next_round()
+    elif args.action == 'leave':
+        out = [m.leave(n) for n in args.names]
+        out = None if None in out else out
     elif args.action == 'end':
         out = m.end()
     elif args.action in ('header', 'status'):
@@ -218,7 +298,8 @@ def main():
         emit(out, json_mode=True)
     else:
         if args.action == 'end':
-            print(f"Combat over after {out['rounds']} round(s). Down: {', '.join(out['defeated']) or 'nobody'}")
+            print(f"Combat over after {out['rounds']} round(s). Down: {', '.join(out['defeated']) or 'nobody'}"
+                  + (f". Left: {', '.join(out['left'])}" if out['left'] else ""))
         else:
             print(m.header())
 

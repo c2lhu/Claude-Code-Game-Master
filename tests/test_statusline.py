@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("jq"), reason="the status line 
 
 def _hud(tmp_path, sheet, overview=None, **files):
     camp = tmp_path / "world-state" / "campaigns" / "c"
-    camp.mkdir(parents=True)
+    camp.mkdir(parents=True, exist_ok=True)
     (tmp_path / "tools").mkdir()
     shutil.copy(ROOT / "tools" / "gm-statusline.sh", tmp_path / "tools")
     (tmp_path / "world-state" / "active-campaign.txt").write_text("c")
@@ -117,5 +117,30 @@ def test_party_shows_hp_and_enemies_only_their_state(tmp_path):
             {"name": "Orc", "side": "enemy", "hp_current": 7, "hp_max": 16, "conditions": ["prone"]},
             {"name": "Goblin", "hp_current": 0, "hp_max": 5}]})
     assert "Party Dorn 10/55 (Aid)  Sketch ?/?" in out and "Innkeeper" not in out
-    assert "Round 2: Mira  ▶ Orc [Bloodied, prone]  Goblin [Down]" in out
+    assert "Round 2: Mira  ▶ Orc [Bloodied, prone]  💀 1" in out
     assert "7/16" not in out
+
+
+def test_ac_and_saves_include_active_effects(tmp_path):
+    out = _hud(tmp_path, {**FULL, "ac_touch": 17, "conditions": [
+        "Magic Circle vs Evil (+2 AC, +2 saves, 10 ft, 80 min)", "Charging (-2 AC)", "Stoneskin (DR 10)"]})
+    assert "AC 21 → 19, 21 vs Evil (touch 17" in out
+    assert "Will -1  (+2 vs Evil)" in out and "Effects Magic Circle vs Evil, Charging, Stoneskin" in out
+
+
+def test_adnd_bonus_lowers_ac(tmp_path):
+    assert "AC 3 → 1 " in _hud(tmp_path, {**HERO, "hp": 9, "ac": 3, "thac0": 15, "conditions": ["Ward (+2 AC)"]})
+
+
+def test_fight_hides_the_fled_and_counts_the_fallen(tmp_path):
+    foe = lambda n, hp, **k: {"name": n, "side": "enemy", "hp_current": hp, "hp_max": 9, **k}
+    out = _hud(tmp_path, FULL, combat_state={"round": 3, "turn_index": 1, "combatants": [
+        foe("Orc 1", 0), foe("Orc 2", 9), foe("Orc 3", 9, conditions=["escaped"]), foe("Orc 4", 9, left=True)]})
+    assert "Round 3: ▶ Orc 2 [Healthy]  💀 1" in out and "Orc 1" not in out and "Orc 3" not in out
+
+
+def test_spent_maneuvers_leave_the_ready_list(tmp_path):
+    out = _hud(tmp_path, {**FULL, "conditions": ["Expended: Sudden Leap", "Prone"]})
+    assert "Ready Emerald Razor  (1 spent)\n" in out and "Effects Prone\n" in out
+    assert "Ready none  (2 spent)" in _hud(tmp_path / "b", {**FULL, "conditions": [
+        "Expended: Sudden Leap", "Expended: Emerald Razor"]})

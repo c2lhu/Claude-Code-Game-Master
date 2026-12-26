@@ -30,7 +30,9 @@ Do this in one Bash call, then never look a number up again in that fight:
 3. Open the tracker, heroes included, and write the enemies' attack line into it:
    `gm-combat.sh add-enemy "Khaasta" 19 --ac 16 --init 9 --count 3 --stats "greatclub +5, 1d10+3; F+3 R+4 W+3; touch 11 flat 15"` and `gm-combat.sh add-enemy "<hero>" 43 --ac 21 --init 18 --side party`.
 
-Each round: attack, `gm-combat.sh hp`, `gm-combat.sh next-turn` in one call (it prints whose turn it is with their attack line). `gm-combat.sh end` when it is over. A hero's hit points are kept on the sheet with `gm-player.sh hp` / `gm-npc.sh hp`, not in the tracker. The player sees the order and how hurt each enemy looks in the status bar.
+Each round: attack, `gm-combat.sh hp`, `gm-combat.sh next-turn` in one call (it prints whose turn it is with their attack line, and every AC **as it is now**: attack that number). When all the enemies acted in one reply, `next-round`. Someone who flees or gives up: `gm-combat.sh leave "<name>"`; the fallen are skipped by themselves. `gm-combat.sh end` when it is over. A hero's hit points are kept on the sheet with `gm-player.sh hp` / `gm-npc.sh hp`, not in the tracker. The player sees the order and how hurt each enemy looks in the status bar.
+
+**Effects carry their numbers.** Write what an effect changes into its text, and the app adds it to AC and saves by itself: `gm-condition.sh add "<hero>" "Magic Circle vs Evil (+2 AC, +2 saves, 80 min)"`, `"Charging (-2 AC)"`, `"Shield (+4 AC)"`. "vs Evil" in the name makes it count only there. Leave out a bonus that doesn't stack with what is already on the sheet, and remove the effect when it ends (*charging* at the hero's next turn).
 
 ## A round
 Initiative 1d20 + Dex, high to low. Everyone is flat-footed until they first act. Surprise round: one standard or move action.
@@ -68,7 +70,7 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`: they count be
 - Bonus slots of a spell level the caster can cast: `(modifier − spell level) div 4 + 1`, if the modifier is at least the spell level.
 - Clerics swap a prepared spell for *cure* (good) or *inflict* (evil) of the same level.
 - Track uses per day on the sheet and persist every one spent.
-- Martial adepts (Tome of Battle): maneuvers are readied and expended; recovery differs by class, so look the class up.
+- Martial adepts (Tome of Battle): maneuvers are readied and expended; recovery differs by class, so look the class up. A spent one is `gm-condition.sh add "<hero>" "Expended: Sudden Leap"`, removed when it is recovered: the status bar takes it off the ready list.
 
 ## Conditions
 | | |
