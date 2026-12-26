@@ -58,7 +58,7 @@ case "$ACTION" in
             echo "Usage: gm-player.sh xp <character_name> <+amount>"
             exit 1
         fi
-        $PYTHON_CMD "$LIB_DIR/player_manager.py" xp "$1" "$2"
+        $PYTHON_CMD "$LIB_DIR/player_manager.py" xp "$@"
         ;;
 
     "award")
@@ -217,7 +217,7 @@ case "$ACTION" in
         echo "  list                         - List all player IDs"
         echo "  onboard <mode> [args]        - Identity-first entry (canon <npc> | original <name> [concept] | nameless; --replace to swap PCs)"
         echo "  set <name>                   - Set character as current active PC"
-        echo "  xp <name> +<amount>          - Award XP to character"
+        echo "  xp <name> +<amount> [--solo] - Award each share of XP: hero and party alike (--solo: hero only)"
         echo "  award [name] --tier T        - Spectacle XP for a clever/effective/unique/punishing beat (T=minor|major|legendary; --reason \"...\"; co-awards followers)"
         echo "  hp <name> <+/-amount>        - Modify character HP"
         echo "  vital <vital> <+/-N|set N>   - Read/change a kit vital (vigor, corruption, ...)"

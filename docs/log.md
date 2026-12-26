@@ -15,6 +15,10 @@ Swap `check` for `drift` / `noise` / `index` as needed; the flags never change.
 
 ---
 
+## 2026-12-26 — party XP, replacing wrong notes
+
+- `docs/modules/player-character.md` — `gm-player.sh xp` shares an award with the party in D&D kits.
+
 ## 2026-12-26 — searches without torch
 
 - `docs/modules/rag-stack.md` — single queries run through a numpy copy of the embedding model (`light_bert.py`).

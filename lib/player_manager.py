@@ -307,6 +307,59 @@ class PlayerManager(EntityManager):
 
         return result
 
+    def award_party_xp(self, name: str, amount: int) -> Dict[str, Any]:
+        """Award each share of an encounter: the hero's, and the same to every party
+        member, who levels on their own table. Only D&D editions share XP this way;
+        other kits keep their own progression and award the hero alone."""
+        before = self._load_character(name)
+        result = self.award_xp(name, amount)
+        if not result.get('success') or not self.world_kit().edition():
+            return result
+        hero = {'level': before.get('level', 1), 'xp': self._xp_view(before)['current']}
+        npcs = self.json_ops.load_json("npcs.json") or {}
+        lines, result['party'] = [], {}
+        for who, npc in npcs.items():
+            if not (isinstance(npc, dict) and npc.get('is_party_member')):
+                continue
+            sheet = npc.get('character_sheet')
+            if not isinstance(sheet, dict) or 'dead' in (npc.get('status'), sheet.get('status')):
+                continue
+            rose = self._share_xp(sheet, amount, hero)
+            result['party'][who] = {'xp': sheet['xp'], 'level': sheet.get('level')}
+            lines.append(f"  {who}: {sheet['xp']}" + (f" — LEVEL_UP to {rose}!" if rose else ""))
+        if lines and self.json_ops.save_json("npcs.json", npcs):
+            print("Party (same share, already saved):")
+            print("\n".join(lines))
+        return result
+
+    def _share_xp(self, sheet: Dict, amount: int, hero: Dict[str, int]) -> Optional[str]:
+        """Add XP to a companion's sheet; returns the new level(s) if one was reached.
+
+        Companions usually join with a level but no XP. The first award starts them at
+        the least their level needs, or beside the hero when they are the same level.
+        """
+        raw = sheet.get('xp', 0)
+        xp = int((raw.get('current') if isinstance(raw, dict) else raw) or 0)
+        level = int(sheet.get('level') or 1)
+        if self.world_kit().edition().get('xp_by_class'):
+            from adnd2e import award_multiclass, multiclass
+            classes = multiclass({**sheet, 'xp': xp})
+            if classes:
+                r = award_multiclass(classes, amount)
+                sheet.update(classes=r['classes'], xp=r['total'],
+                             level=max(c['level'] for c in r['classes'].values()))
+                return ', '.join(f"{n.title()} {r['classes'][n]['level']}" for n in r['gained']) or None
+        table = self._xp_thresholds(sheet)
+        least = table[level - 1] if level <= len(table) else 0
+        if xp < least:
+            xp = max(least, hero['xp']) if level == hero['level'] else least
+        xp += amount
+        new_level = level
+        while new_level < len(table) and xp >= table[new_level]:
+            new_level += 1
+        sheet['xp'], sheet['level'] = xp, new_level
+        return str(new_level) if new_level > level else None
+
     def _award_multiclass_xp(self, name: str, char: Dict, classes: Dict, amount: int) -> Dict[str, Any]:
         """AD&D multi-class: the award is divided evenly, each class levels by itself.
         The sheet's own `xp` is the sum and its `level` the highest class level."""
@@ -1108,6 +1161,7 @@ def main():
     xp_parser = subparsers.add_parser('xp', help='Award XP to character')
     xp_parser.add_argument('name', help='Character name')
     xp_parser.add_argument('amount', help='XP amount (can include + prefix)')
+    xp_parser.add_argument('--solo', action='store_true', help='only this hero (a personal award)')
 
     # Discretionary "spectacle" XP (kit-aware, level-scaled; co-awards followers)
     award_parser = subparsers.add_parser('award', help='Award level-scaled spectacle XP for a clever/effective/unique/punishing beat')
@@ -1286,7 +1340,7 @@ def main():
             print(f"[ERROR] Invalid XP amount: {args.amount}")
             sys.exit(1)
 
-        result = manager.award_xp(args.name, amount)
+        result = (manager.award_xp if args.solo else manager.award_party_xp)(args.name, amount)
         if not result.get('success'):
             sys.exit(1)
 

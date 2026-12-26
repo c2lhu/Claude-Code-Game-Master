@@ -76,6 +76,12 @@ produced a duplicate validator still exists at the builder boundary — see
 
 ## XP delegates to the kit, then falls back
 
+In a D&D edition kit `gm-player.sh xp` is an award to the **party**: `award_party_xp` gives
+every living companion the same share and levels each on their own table (`--solo` skips
+that). Companions usually join with a level and no XP, so their first award starts them at
+the least their level needs, or beside the hero at the same level. Bespoke kits award the
+hero alone.
+
 `_xp_thresholds` asks the kit's built `progression` object — not `ruleset.json` — and uses
 its thresholds **only when the model is `xp-levels` (or its `level` alias) and thresholds
 are present**. Anything else — milestone kits, resource-axis kits, an `xp-levels` kit that

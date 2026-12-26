@@ -50,6 +50,30 @@ class NoteManager:
         print(f"[SUCCESS] Recorded fact in {category}: {fact}")
         return True
 
+    def fix_fact(self, words: str, new: str) -> bool:
+        """Replace the newest fact that contains `words`; an empty `new` removes it.
+        A wrong fact left beside its correction would be recalled as true."""
+        facts = self.json_ops.load_json("facts.json") or {}
+        wanted = words.strip().lower()
+        found = [(item.get('timestamp', ''), category, i)
+                 for category, items in facts.items() if isinstance(items, list)
+                 for i, item in enumerate(items)
+                 if isinstance(item, dict) and wanted and wanted in str(item.get('fact', '')).lower()]
+        if not found:
+            print(f"[ERROR] No fact contains: {words}")
+            return False
+        _, category, i = max(found)
+        old = facts[category][i]['fact']
+        if new.strip():
+            facts[category][i]['fact'] = new.strip()
+        else:
+            del facts[category][i]
+        if not self.json_ops.save_json("facts.json", facts):
+            print("[ERROR] Failed to save fact")
+            return False
+        print(f"[SUCCESS] {'Replaced' if new.strip() else 'Removed'} in {category}: {old[:80]}")
+        return True
+
     def get_facts(self, category: str = None) -> dict:
         """Get facts, optionally filtered by category."""
         facts = self.json_ops.load_json("facts.json")
@@ -67,6 +91,7 @@ def main():
     """CLI interface for note management."""
     if len(sys.argv) < 2:
         print("Usage: python lib/note_manager.py add <category> <fact>")
+        print("       python lib/note_manager.py fix <words from the old fact> <new fact>")
         print("       python lib/note_manager.py get [category]")
         print("       python lib/note_manager.py categories")
         sys.exit(1)
@@ -83,6 +108,13 @@ def main():
             category = sys.argv[2]
             fact = sys.argv[3]
             if not manager.add_fact(category, fact):
+                sys.exit(1)
+
+        elif action == 'fix':
+            if len(sys.argv) != 4:
+                print("Usage: python lib/note_manager.py fix <words from the old fact> <new fact>")
+                sys.exit(1)
+            if not manager.fix_fact(sys.argv[2], sys.argv[3]):
                 sys.exit(1)
 
         elif action == 'get':

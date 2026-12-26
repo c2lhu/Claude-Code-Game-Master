@@ -87,4 +87,4 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`: they count be
 | Negative level | −1 attacks, saves, checks, −5 HP, one highest spell lost |
 
 ## Experience
-Milestone campaigns: the GM grants levels at story beats, no XP arithmetic. Otherwise, after the fight: `gm-d35.sh xp` for each CR, add them up, then `gm-player.sh xp "<name>" +N`. Award clever non-kill wins as if the enemy was beaten. On LEVEL_UP read `characters.md`.
+Milestone campaigns: the GM grants levels at story beats, no XP arithmetic. Otherwise, after the fight: `gm-d35.sh xp` for each CR, add them up, then `gm-player.sh xp "<hero>" +<share>` once: it gives every party member the same share and levels them too. Award clever non-kill wins as if the enemy was beaten. On LEVEL_UP read `characters.md`.

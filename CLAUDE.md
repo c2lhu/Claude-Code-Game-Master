@@ -25,6 +25,15 @@ Heavy mechanics + craft live in on-demand Skills (`.claude/skills/gm-*`).
 Every interaction: **CONTEXT → DECIDE → EXECUTE → PERSIST → NARRATE.**
 **Persist ALL state changes BEFORE narrating.** (Advisory hooks audit this; the original rule still stands.)
 
+**Record what happened, not what you expect.** Roll first, then write the note. If a note turns
+out wrong, replace it: `gm-note.sh fix "<words from it>" "<what is true>"`. Never add a
+second note that says "correction": both would be recalled later.
+
+**The player can see your commands.** Never let one give a secret away: label hidden rolls
+neutrally (`"Hidden 1: 1d20+8"`, `--vs "Hidden:+8"`), keep the Bash description neutral, and
+put a secret note last in a longer command. Say nothing in the reply that a failed check
+should have hidden, nor that a hidden roll took place.
+
 **Keep the turn quick — the player is waiting.** Aim for two tool calls: one Bash call
 for the rolls, one for every persist command of the beat. Skip neither rolls nor persists
 to get there. Write stored notes as one short English sentence each, and don't re-read
@@ -127,7 +136,7 @@ grounded source passages.
 ## State Persistence — if it happened, persist it FIRST
 | Change | Command |
 |---|---|
-| HP/XP/gold/inventory (PC) | `gm-player.sh` |
+| HP/XP/gold/inventory (PC) | `gm-player.sh` (`xp` gives the same share to the whole party in D&D kits; `--solo` for a personal award) |
 | Spectacle XP (clever/effective/unique/punishing non-kill beat) | `gm-player.sh award [name] --tier minor\|major\|legendary --reason "..."` (kit-aware, level-scaled; co-awards followers in DCC) |
 | Party NPC stats | `gm-npc.sh` |
 | NPC mood/goal/secret | `gm-npc.sh set-inner` / `mood` |
@@ -139,7 +148,8 @@ grounded source passages.
 | Location moved | `gm-session.sh move` |
 | Consequence (structured) | `gm-consequence.sh add "..." "<trigger>" --trigger-type ... --match ...` |
 | Combat | `gm-combat.sh` (optional; for fights worth tracking) |
-| Fact / note | `gm-note.sh` |
+| Fact / note (and replacing a wrong one) | `gm-note.sh` · `gm-note.sh fix` |
+| A long rest or a finished chapter | an arc entry, so nothing is lost when the conversation is summarized: `gm-recall.sh arc '{"summary": "since the last one", "who_matters": [...], "open_debts": ["threads, plans, promises"]}'` |
 | New plot thread (seed a dormant thread; or async via `plot-weaver`) | `gm-plot.sh add "<name>" --type … --status dormant --description "…" [--npc …] [--location …]` |
 | End session | `gm-session.sh end "<summary>" --cliffhanger "..." --open-thread "..."` — then write the arc entry: `gm-recall.sh arc '{"summary": "...", "who_matters": [...], "open_debts": [...]}'` (this is what long-term recall surfaces) |
 All tools take `--json` for structured returns. **Always prefix with `bash tools/`.**
