@@ -34,9 +34,9 @@ except ImportError:
             rolls_str = '+'.join(str(r) for r in rolls)
             base = f"🎲 {notation}: [{rolls_str}] = {total}"
             if is_crit:
-                base += " ⚔️ CRITICAL HIT!"
+                base += " ⚔️ NATURAL 20"
             elif is_fumble:
-                base += " 💀 CRITICAL MISS!"
+                base += " 💀 NATURAL 1"
             return base
 
 class DiceRoller:
@@ -155,9 +155,9 @@ class DiceRoller:
             base += f" = {Colors.CYAN}{result['total']}{Colors.RESET}"
 
             if is_crit:
-                base += f" ⚔️ {Colors.BOLD_GREEN}CRITICAL HIT!{Colors.RESET}"
+                base += f" ⚔️ {Colors.BOLD_GREEN}NATURAL 20{Colors.RESET}"
             elif is_fumble:
-                base += f" 💀 {Colors.BOLD_RED}CRITICAL MISS!{Colors.RESET}"
+                base += f" 💀 {Colors.BOLD_RED}NATURAL 1{Colors.RESET}"
 
             return base
 

@@ -30,3 +30,12 @@ def test_bad_notation_shows_no_partial_results():
     r = _dice("1d20", "oops: banana")
     assert r.returncode == 1
     assert "🎲" not in r.stdout and "Invalid dice notation" in r.stdout
+
+
+def test_a_natural_20_or_1_is_named_not_judged():
+    # whether it is a critical depends on the roll and the edition: the GM decides
+    from lib.dice import DiceRoller
+    roller = DiceRoller()
+    show = lambda **k: roller.format_result({"notation": "1d20+6", "modifier": 6, "type": "standard", **k})
+    top, low = show(rolls=[20], total=26, natural_20=True), show(rolls=[1], total=7, natural_1=True)
+    assert "NATURAL 20" in top and "NATURAL 1" in low and "CRITICAL" not in top + low

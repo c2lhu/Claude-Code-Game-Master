@@ -61,9 +61,9 @@ def format_roll_result(notation: str, rolls: list, total: int,
 
     # Add crit/fumble indicators
     if is_crit:
-        base += f" ⚔️ {Colors.BOLD_GREEN}CRITICAL HIT!{Colors.RESET}"
+        base += f" ⚔️ {Colors.BOLD_GREEN}NATURAL 20{Colors.RESET}"
     elif is_fumble:
-        base += f" 💀 {Colors.BOLD_RED}CRITICAL MISS!{Colors.RESET}"
+        base += f" 💀 {Colors.BOLD_RED}NATURAL 1{Colors.RESET}"
 
     return base
 
