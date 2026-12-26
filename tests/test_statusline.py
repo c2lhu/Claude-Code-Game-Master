@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.skipif(not shutil.which("jq"), reason="the status line needs jq")
 
 
-def _hud(tmp_path, sheet, overview=None):
+def _hud(tmp_path, sheet, overview=None, **files):
     camp = tmp_path / "world-state" / "campaigns" / "c"
     camp.mkdir(parents=True)
     (tmp_path / "tools").mkdir()
@@ -21,6 +21,8 @@ def _hud(tmp_path, sheet, overview=None):
     (camp / "character.json").write_text(json.dumps(sheet))
     (camp / "campaign-overview.json").write_text(json.dumps(
         overview or {"time_of_day": "Night", "player_position": {"current_location": "The Inn"}}))
+    for name, data in files.items():
+        (camp / f"{name}.json").write_text(json.dumps(data))
     r = subprocess.run(["bash", str(tmp_path / "tools" / "gm-statusline.sh")],
                        input="{}", capture_output=True, text=True)
     assert r.returncode == 0 and not r.stderr, r.stderr
@@ -55,3 +57,58 @@ def test_open_shape_sheet(tmp_path):
                           "vitals": {"hp": {"current": 3, "max": 20}, "ac": 14},
                           "progression": {"level": 2, "xp": 50}, "inventory": {"gold": 9}})
     assert "Mira  Lv2 Elf Scout" in out and "3/20" in out and "AC 14" in out and "Critical" in out
+
+
+FULL = {**HERO, "hp": {"current": 43, "max": 43}, "xp": 0, "initiative": 6,
+        "saves": {"fort": 6, "ref": 11, "will": -1},
+        "skills": {"hide": 14, "jump": 29, "spot": 3, "listen": 2, "tumble": 18, "swim": -2, "note": "x"},
+        "equipment": ["Rope", "Courtblade (+14/+9, 1d10+10, 18-20/x2)", "Dagger (1d4)"],
+        "features": ["Feats: Dodge", "Readied (2): Emerald Razor, Sudden Leap", "Stances: Island of Blades",
+                     "Spell slots: 1st 3/4"]}
+
+
+def test_working_numbers(tmp_path):
+    out = _hud(tmp_path, FULL)
+    assert "Saves Fort +6  Ref +11  Will -1  │  Initiative +6" in out
+    assert "Skills Jump +29, Tumble +18, Hide +14, Spot +3, Listen +2\n" in out
+    assert "Weapon Courtblade (+14/+9, 1d10+10, 18-20/x2)" in out
+    assert "Ready Emerald Razor, Sudden Leap" in out and "Stances Island of Blades" in out
+    assert "Slots 1st 3/4" in out
+
+
+def test_adnd_saves_are_target_numbers(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "thac0": 15, "saves": {"death": 11, "spell": 14}})
+    assert "Saves Death 11  Spell 14" in out
+
+
+def test_a_bare_sheet_adds_no_empty_lines(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9})
+    for label in ("Saves", "Skills", "Weapon", "Ready", "Slots", "Stances", "Party", "⚔ Fight"):
+        assert f"  {label} " not in out
+
+
+def test_long_lists_are_cut_to_the_width(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "features": ["Prepared: " + ", ".join(["Magic Missile"] * 40)]})
+    lines = out.splitlines()
+    i = next(i for i, l in enumerate(lines) if "Ready" in l)
+    assert lines[i].endswith(",") and lines[i + 1].startswith("        Magic Missile")
+    assert lines[i + 1].endswith("…") and max(map(len, lines[i:i + 2])) <= 120
+
+
+def test_conditions_are_short_and_keep_their_case(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "conditions": ["Aid (+5 max HP, 8 hours)", "Prone"]})
+    assert "│ Aid, Prone" in out
+
+
+def test_party_shows_hp_and_enemies_only_their_state(tmp_path):
+    out = _hud(tmp_path, FULL, npcs={
+        "Dorn Kettle": {"is_party_member": True, "character_sheet": {
+            "hp": {"current": 10, "max": 55}, "conditions": ["Aid (+5 max HP, 8 hours)"]}},
+        "Innkeeper": {"is_party_member": False}, "Sketch": {"is_party_member": True}},
+        combat_state={"round": 2, "turn_index": 1, "combatants": [
+            {"name": "Mira", "side": "party", "hp_current": 43, "hp_max": 43, "conditions": []},
+            {"name": "Orc", "side": "enemy", "hp_current": 7, "hp_max": 16, "conditions": ["prone"]},
+            {"name": "Goblin", "hp_current": 0, "hp_max": 5}]})
+    assert "Party Dorn 10/55 (Aid)  Sketch ?/?" in out and "Innkeeper" not in out
+    assert "Round 2: Mira [43/43]  ▶ Orc [Bloodied, prone]  Goblin [Down]" in out
+    assert "7/16" not in out

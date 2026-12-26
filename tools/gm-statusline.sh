@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # gm-statusline.sh - Always-on game HUD for the AI Game Master.
 #
-# Auto-derives a 3-line heads-up display from the active campaign's state
-# files (character.json + campaign-overview.json). The agent does NOTHING
+# Auto-derives a heads-up display from the active campaign's state files
+# (character.json, npcs.json, combat_state.json, campaign-overview.json). A line
+# appears only when there is something to put on it. The agent does NOTHING
 # extra: these files are already persisted every turn per the golden rule,
 # and Claude Code re-runs this script after every assistant message.
 #
@@ -33,13 +34,14 @@ SEPV="${FAINT}│${RESET}"   # vertical segment separator for the vitals line
 # case for a status-line subprocess). Args let the rule react to danger state:
 #   divider [rule_color] [ornament_color]
 # Defaults are a calm faint rule with a teal ornament.
+COLS=$(tput cols 2>/dev/null)
+case "$COLS" in ''|*[!0-9]*) COLS=80 ;; esac
+[ "$COLS" -gt 120 ] && COLS=120
+[ "$COLS" -lt 24  ] && COLS=24
+
 divider() {
     local rule="${1:-$FAINT}" orn="${2:-$TEAL}"
-    local cols mid half left right
-    cols=$(tput cols 2>/dev/null)
-    case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
-    [ "$cols" -gt 120 ] && cols=120
-    [ "$cols" -lt 24  ] && cols=24
+    local cols="$COLS" mid half left right
     mid="◆"                                  # single-width ornament (no wrap)
     half=$(( (cols - 1) / 2 ))
     printf -v left  '%*s' "$half" '';            left="${left// /─}"
@@ -96,7 +98,7 @@ IFS=$'\x1f' read -r NAME RACE CLASS LEVEL AC TOUCH FLAT THAC0 GP HP_CUR HP_MAX X
 )
 
 # Conditions array -> status label; fall back to HP-derived state.
-CONDS=$(jq -r '(.conditions // []) | map(ascii_downcase) | join(", ")' "$CHAR" 2>/dev/null)
+CONDS=$(jq -r '(.conditions // []) | map(tostring | sub("\\s*\\(.*$"; "")) | join(", ")' "$CHAR" 2>/dev/null)
 
 # --- Overview fields (location/time/date) -----------------------------------
 DATE="" ; TOD="" ; OLOC=""
@@ -143,7 +145,95 @@ BAR=""
 [ "$FILLED" -gt 0 ] && printf -v F "%${FILLED}s" && BAR="${F// /█}"
 [ "$EMPTY"  -gt 0 ] && printf -v E "%${EMPTY}s"  && BAR="${BAR}${E// /░}"
 
-# --- Render (3 lines) -------------------------------------------------------
+# --- The hero's working numbers ---------------------------------------------
+# One tagged line per fact: "saves<US>Fort +6  Ref +11", "weapon<US>...". AD&D saves
+# are target numbers, so they carry no sign (those sheets have a thac0).
+US=$'\x1f'
+SAVES="" ; INIT="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; STANCE=""
+while IFS="$US" read -r TAG TEXT; do
+    case "$TAG" in
+        saves) SAVES="$TEXT" ;; init) INIT="$TEXT" ;; skills) SKILLS="$TEXT" ;;
+        weapon) WEAPON="$TEXT" ;; ready) READY="$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;;
+    esac
+done < <(
+    jq -r '
+      def signed: if type == "number" then (if . >= 0 then "+\(.)" else "\(.)" end) else tostring end;
+      def cap: (.[0:1] | ascii_upcase) + .[1:];
+      def list(k): (.[k] // []) | if type == "array" then map(select(type == "string")) else [] end;
+      # "Readied (5): A, B" -> "A, B" for the first feature with that opening
+      def feature(re): [list("features")[] | select(test("^(" + re + ")[^:]*:"; "i")) | sub("^[^:]*:\\s*"; "")][0] // empty;
+      (.thac0 != null) as $adnd
+      | (if (.saves | type) == "object" then
+           "saves\u001f" + (.saves | to_entries | map("\(.key | cap) \(if $adnd then .value else (.value | signed) end)") | join("  "))
+         else empty end),
+        (if .initiative != null then "init\u001f\(.initiative | signed)" else empty end),
+        (if (.skills | type) == "object" then
+           (.skills | to_entries | map(select(.value | type == "number")) | sort_by(-.value) | .[0:5]
+            | map("\(.key | cap) \(.value | signed)") | join(", ") | select(. != "") | "skills\u001f" + .)
+         else empty end),
+        ([list("equipment")[] | select(test("\\d*d\\d"))][0] // empty | "weapon\u001f" + .),
+        (feature("readied|prepared|memorized") | "ready\u001f" + .),
+        (feature("spell slots|slots") | "slots\u001f" + .),
+        (feature("stances?") | "stance\u001f" + .)
+    ' "$CHAR" 2>/dev/null
+)
+
+# --- Party and fight --------------------------------------------------------
+hp_color() {  # current max
+    case "$1$2" in *[!0-9-]*) printf '%s' "$DIM"; return ;; esac
+    if   [ "$1" -le 0 ] 2>/dev/null || [ "$(( $1 * 4 ))" -lt "$2" ] 2>/dev/null; then printf '%s' "${BOLD}${RED}"
+    elif [ "$(( $1 * 2 ))" -lt "$2" ] 2>/dev/null; then printf '%s' "$AMBER"
+    else printf '%s' "$GREEN"; fi
+}
+
+PARTY=""
+if [ -f "$CAMP/npcs.json" ]; then
+    while IFS="$US" read -r WHO CUR MAX WITH; do
+        [ -z "$WHO" ] && continue
+        PARTY="${PARTY:+$PARTY  }${WHO} $(hp_color "$CUR" "$MAX")${CUR}/${MAX}${RESET}${WITH:+ ${DIM}(${WITH})${RESET}}"
+    done < <(jq -r '
+        to_entries[] | select((.value | type) == "object" and .value.is_party_member == true)
+        | (.value.character_sheet // {}) as $s
+        | [ (.key | split(" ")[0]), ($s.hp.current? // "?"), ($s.hp.max? // "?"),
+            # "Aid (+5 max HP, 8 hours)" -> "Aid"
+            (($s.conditions // []) | map(tostring | sub("\\s*\\(.*$"; "")) | join(", ")) ]
+        | map(tostring) | join("\u001f")' "$CAMP/npcs.json" 2>/dev/null)
+fi
+
+# Enemies show how hurt they look, never their hit points: this is the player's screen.
+FIGHT=""
+if [ -s "$CAMP/combat_state.json" ]; then
+    FIGHT=$(jq -r '
+        select(((.combatants // []) | length) > 0)
+        | (.turn_index // 0) as $t
+        | "Round \(.round // 1): " + ([.combatants | to_entries[]
+            | .value as $c | ($c.hp_current / ([$c.hp_max, 1] | max)) as $r
+            | (if .key == $t then "▶ " else "" end) + $c.name + " ["
+              + (if $c.side == "party" then "\($c.hp_current)/\($c.hp_max)"
+                 elif $r <= 0 then "Down" elif $r < 0.25 then "Critical" elif $r < 0.5 then "Bloodied"
+                 elif $r <= 0.75 then "Wounded" else "Healthy" end)
+              + (if (($c.conditions // []) | length) > 0 then ", " + ($c.conditions | join(", ")) else "" end) + "]"]
+            | join("  "))' "$CAMP/combat_state.json" 2>/dev/null)
+fi
+
+# fact <label> <text>: a dim label and its text, on at most two lines of the
+# terminal's width, broken after a comma or a space.
+fact() {
+    [ -z "$2" ] && return
+    local room=$(( COLS - ${#1} - 3 )) text="$2" first
+    if [ "${#text}" -gt "$room" ]; then
+        first="${text:0:$room}"
+        case "$first" in *", "*) first="${first%, *}," ;; *" "*) first="${first% *}" ;; esac
+        text="${text:${#first}}" ; text="${text# }"
+        printf '  %s%s%s %s\n' "$DIM" "$1" "$RESET" "$first"
+        [ "${#text}" -gt "$room" ] && text="${text:0:$(( room - 1 ))}…"
+        printf '  %*s %s\n' "${#1}" '' "$text"
+    else
+        printf '  %s%s%s %s\n' "$DIM" "$1" "$RESET" "$text"
+    fi
+}
+
+# --- Render -------------------------------------------------------
 # Build each line as a string, then emit. Clearer than one packed printf.
 
 L1="${TEAL}⚔ ${BOLD}${NAME}${RESET}  ${DIM}Lv${LEVEL} ${RACE} ${CLASS}${RESET}  ${SEP}  ${AMBER}${LOC}${RESET}"
@@ -155,7 +245,16 @@ divider "$RULEC" "$ORNC"
 printf '%s\n' "$L1"
 printf '%s\n' "$L2"
 
-# Line 3: world clock (only if we have it)
+fact "Saves" "${SAVES}${INIT:+${SAVES:+  │  }Initiative $INIT}"
+fact "Skills" "$SKILLS"
+fact "Weapon" "$WEAPON"
+fact "Ready" "$READY"
+fact "Slots" "$SLOTS"
+fact "Stances" "$STANCE"
+[ -n "$PARTY" ] && printf '  %sParty%s %s\n' "$DIM" "$RESET" "$PARTY"
+[ -n "$FIGHT" ] && fact "⚔ Fight" "$FIGHT"
+
+# World clock (only if we have it)
 if [ -n "$DATE" ] || [ -n "$TOD" ]; then
     printf '  %s%s %s %s%s\n' "$DIM" "$DATE" "$SEP" "$TOD" "$RESET"
 fi
