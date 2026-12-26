@@ -70,20 +70,29 @@ if [ ! -f "$CHAR" ]; then
 fi
 
 # --- Character fields -------------------------------------------------------
-IFS=$'\t' read -r NAME RACE CLASS LEVEL AC GP HP_CUR HP_MAX XP_CUR XP_NEXT LOC < <(
+# Sheets differ: xp and hp may be a plain number or an object, and fields may be
+# missing. `at` never fails, so one odd field cannot blank the whole bar. Fields are
+# joined on the unit separator because `read` would swallow empty ones between tabs.
+IFS=$'\x1f' read -r NAME RACE CLASS LEVEL AC TOUCH FLAT THAC0 GP HP_CUR HP_MAX XP_CUR XP_NEXT LIFE LOC < <(
     jq -r '
-      [ (.name // .identity.name // "?"),
-        (.race // .identity.race // "?"),
-        (.class // .identity.class // "?"),
-        (.level // .progression.level // 1),
-        (.ac // .vitals.ac // "?"),
-        (.gold // .inventory.gold // 0),
-        (.hp.current // .vitals.hp.current // .hp // 0),
-        (.hp.max // .vitals.hp.max // .hp // 0),
-        (.xp.current // .progression.xp.current // .xp // 0),
-        (.xp.next_level // .progression.xp.next_level // 0),
-        (.current_location // .details.current_location // "?")
-      ] | @tsv' "$CHAR"
+      def at(k): if type == "object" then .[k] else null end;
+      def num: if type == "number" then . else null end;
+      (.hp // (at("vitals") | at("hp"))) as $hp
+      | (.xp // (at("progression") | at("xp"))) as $xp
+      | [ (.name // (at("identity") | at("name")) // "?"),
+          (.race // (at("identity") | at("race")) // ""),
+          (.class // (at("identity") | at("class")) // ""),
+          (.level // (at("progression") | at("level")) // 1),
+          (.ac // (at("vitals") | at("ac")) // "?"),
+          (.ac_touch // ""), (.ac_flat_footed // ""), (.thac0 // ""),
+          (.gold // (at("inventory") | at("gold")) // 0),
+          (($hp | at("current")) // ($hp | num) // 0),
+          (($hp | at("max")) // ($hp | num) // 0),
+          (($xp | at("current")) // ($xp | num) // 0),
+          (($xp | at("next_level")) // 0),
+          (.status // ""),
+          (.current_location // (at("details") | at("current_location")) // "?")
+        ] | map(tostring) | join("\u001f")' "$CHAR" 2>/dev/null
 )
 
 # Conditions array -> status label; fall back to HP-derived state.
@@ -92,8 +101,8 @@ CONDS=$(jq -r '(.conditions // []) | map(ascii_downcase) | join(", ")' "$CHAR" 2
 # --- Overview fields (location/time/date) -----------------------------------
 DATE="" ; TOD="" ; OLOC=""
 if [ -f "$OVER" ]; then
-    IFS=$'\t' read -r DATE TOD OLOC < <(
-        jq -r '[ (.current_date // ""), (.time_of_day // ""), (.player_position.current_location // "") ] | @tsv' "$OVER"
+    IFS=$'\x1f' read -r DATE TOD OLOC < <(
+        jq -r '[ (.current_date // ""), (.time_of_day // ""), (.player_position.current_location // "") ] | join("\u001f")' "$OVER"
     )
 fi
 # Prefer overview's live location if present.
@@ -120,6 +129,16 @@ fi
 # A named condition (poisoned, etc.) overrides the label but keeps the HP color.
 [ -n "$CONDS" ] && { STATE="$CONDS"; [ "$PCT" -ge 50 ] && STATEC="$AMBER"; }
 
+# At or below 0 HP the sheet's own word (disabled, dying, dead) says the most.
+case "$LIFE" in disabled|dying|dead) STATE="$(printf '%s' "$LIFE" | tr '[:lower:]' '[:upper:]')"; STATEC="${BOLD}${RED}" ;; esac
+
+# Edition extras, only when the sheet has them.
+ACX="$AC"
+[ -n "$TOUCH$FLAT" ] && ACX="$AC ${DIM}(touch ${TOUCH:-?}, flat ${FLAT:-?})${RESET}"
+[ -n "$THAC0" ] && ACX="$ACX ${SEPV} ${DIM}THAC0${RESET} $THAC0"
+XPX="$XP_CUR"
+[ "$XP_NEXT" != 0 ] && XPX="$XP_CUR/$XP_NEXT"
+
 BAR=""
 [ "$FILLED" -gt 0 ] && printf -v F "%${FILLED}s" && BAR="${F// /█}"
 [ "$EMPTY"  -gt 0 ] && printf -v E "%${EMPTY}s"  && BAR="${BAR}${E// /░}"
@@ -128,7 +147,7 @@ BAR=""
 # Build each line as a string, then emit. Clearer than one packed printf.
 
 L1="${TEAL}⚔ ${BOLD}${NAME}${RESET}  ${DIM}Lv${LEVEL} ${RACE} ${CLASS}${RESET}  ${SEP}  ${AMBER}${LOC}${RESET}"
-L2="  HP ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} ${DIM}AC${RESET} ${AC} ${SEPV} ${GOLD}${GP}gp${RESET} ${SEPV} ${DIM}XP${RESET} ${XP_CUR}/${XP_NEXT} ${SEPV} ${STATEC}${STATE}${RESET}"
+L2="  HP ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} ${DIM}AC${RESET} ${ACX} ${SEPV} ${GOLD}${GP}gp${RESET} ${SEPV} ${DIM}XP${RESET} ${XPX} ${SEPV} ${STATEC}${STATE}${RESET}"
 
 # Top rule — frames the HUD off from the conversation above.
 divider "$RULEC" "$ORNC"
