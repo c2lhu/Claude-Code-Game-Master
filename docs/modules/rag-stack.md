@@ -7,6 +7,7 @@ sources:
   - { resource: /lib/rag/rag_extractor.py }
   - { resource: /lib/rag/vector_store.py }
   - { resource: /lib/rag/embedder.py }
+  - { resource: /lib/rag/light_bert.py }
   - { resource: /lib/rag/coarse_index.py }
   - { resource: /lib/entity_enhancer.py }
 generated: { by: gk-a8r14q, at: 2026-08-14T18:01:43Z }
@@ -39,6 +40,15 @@ degrade rather than fail — see the bare `except` in
 [scene context](scene-context.md). Net effect: **a missing dependency, an unvectorized
 campaign, and a genuinely irrelevant query are indistinguishable from the outside.** Check
 `RAG_AVAILABLE` before concluding a campaign has no material.
+
+## A search never loads torch
+
+Every tool call is a new process, so loading sentence-transformers cost each book search and
+each recall about 7 s. `LocalEmbedder` now runs the same cached weights through
+`lib/rag/light_bert.py`, a numpy copy of the default model's arithmetic, for single texts and
+batches up to `LIGHT_BATCH`. The vectors match to 1e-6, so stored ones stay valid. Imports
+(bigger batches), a model not cached yet, or one that isn't a mean-pooled BERT go to
+sentence-transformers as before.
 
 ## The coarse index defaults to keyword scoring, deliberately
 

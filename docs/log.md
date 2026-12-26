@@ -15,6 +15,10 @@ Swap `check` for `drift` / `noise` / `index` as needed; the flags never change.
 
 ---
 
+## 2026-12-26 — searches without torch
+
+- `docs/modules/rag-stack.md` — single queries run through a numpy copy of the embedding model (`light_bert.py`).
+
 ## 2026-12-26 — AD&D 2e edition
 
 - `docs/modules/game-core-and-world-kit.md`, `player-character.md`, `schema-reference.md`, `conventions/lean-core-and-skill-routing.md`, `flows/import-a-book.md` — kit `adnd2e`: calculator, low-first initiative, per-class XP, Death's Door, borrowed wiki index.

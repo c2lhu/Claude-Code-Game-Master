@@ -26,6 +26,10 @@ class LocalEmbedder:
 
     DEFAULT_MODEL = "all-MiniLM-L6-v2"
 
+    # Up to this many texts go through light_bert: same vectors, without the seconds
+    # it takes to import torch. Beyond it the library is faster, loading included.
+    LIGHT_BATCH = 40
+
     def __init__(self, model_name: str = None):
         """
         Initialize the local embedder.
@@ -36,6 +40,18 @@ class LocalEmbedder:
         """
         self.model_name = model_name or self.DEFAULT_MODEL
         self._model = None
+        self._light = None
+        self._light_tried = False
+
+    def _light_model(self):
+        """The numpy version, unless torch is already loaded or it can't run this model."""
+        if self._model is not None:
+            return None
+        if not self._light_tried:
+            self._light_tried = True
+            from .light_bert import load
+            self._light = load(self.model_name)
+        return self._light
 
     @staticmethod
     def is_available() -> bool:
@@ -75,6 +91,9 @@ class LocalEmbedder:
         Returns:
             Embedding vector as numpy array.
         """
+        light = self._light_model()
+        if light:
+            return light.embed(text)
         self._ensure_model()
         return self._model.encode(text, convert_to_numpy=True)
 
@@ -90,6 +109,9 @@ class LocalEmbedder:
         Returns:
             Array of embedding vectors (n_texts x embedding_dim).
         """
+        light = self._light_model() if 0 < len(texts) <= self.LIGHT_BATCH else None
+        if light:
+            return np.stack([light.embed(t) for t in texts])
         self._ensure_model()
         return self._model.encode(
             texts,
