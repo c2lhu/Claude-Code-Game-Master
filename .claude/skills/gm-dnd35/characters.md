@@ -9,7 +9,7 @@
 4. **AC.** `gm-d35.sh ac armor=4 dex=2 shield=1` gives normal, touch and flat-footed. Cap Dex by the armour first. Other type names: natural, deflection, dodge, size.
 5. **Skills.** Class skills cost 1 point a rank, up to level + 3; others 2 points, up to half that. Write final bonuses.
 6. **Feats** at 1st, 3rd, 6th, 9th …, plus class and human bonus feats. Check each prerequisite with `gm-rules.sh`.
-7. **Spells or maneuvers** known, prepared or readied, with uses per day in `features`.
+7. **Spells or maneuvers** known, prepared or readied, with uses per day in `features`. Start those lines with `Readied:`, `Prepared:`, `Spell slots:` or `Stances:` and keep them current: the status bar shows them.
 8. **Gear, look** (all 11 `visual_appearance` keys), confirm, save.
 
 The sheet is the usual flat one. Put the 3.5 numbers here so every session finds them:

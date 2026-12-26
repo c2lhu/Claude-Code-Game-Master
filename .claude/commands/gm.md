@@ -212,7 +212,7 @@ When `gm-session.sh start` or `move` runs, it queries source material for the cu
 
 ### Present Scene
 
-Show where they are, who is present, and what is happening, plus the header vitals (level, HP, XP, gold, status). No fenced boxes; phone-friendly.
+Show where they are, who is present, and what is happening. The status bar carries the vitals: don't repeat them. No fenced boxes; phone-friendly.
 
 During combat, convey the round, whose turn, combatant HP/status, and the roll result. When loot lands, convey what was found and its worth (persist first).
 

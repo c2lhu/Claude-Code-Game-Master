@@ -10,7 +10,7 @@
 5. **HP:** roll the Hit Die + Constitution (maximum at first level is a common kindness: ask). **AC:** 10 minus armour, shield, Dexterity and magic; lower is better.
 6. **Proficiencies.** Weapon slots: warrior 4, priest and rogue 2, wizard 1. Single-class fighters may specialize (one extra slot: +1 hit, +2 damage, more attacks). Nonweapon slots as "Proficiency Slots", with the ability and modifier of each. Untrained weapon: −2 warrior, −3 priest and rogue, −5 wizard.
 7. **Thief skills:** `gm-adnd2e.sh thief --dex 17 --race elf --armor none`, then the player's 60 points.
-8. **Spells:** a wizard's book (at first level *read magic*, *detect magic* and a few more) with today's memorized ones marked; a priest's spheres.
+8. **Spells:** a wizard's book (at first level *read magic*, *detect magic* and a few more) with today's memorized ones marked; a priest's spheres. Start those lines with `Memorized:` or `Spell slots:` and keep them current: the status bar shows them.
 9. **Alignment, gear, look** (all 11 `visual_appearance` keys), confirm, save.
 
 ```bash
