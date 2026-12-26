@@ -1,5 +1,32 @@
 # Game Master Claude
 
+> **This is a modified fork** of [Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/), who designed and built the original. Shared under the same license, [CC BY-NC-SA 4.0](LICENSE). He does not endorse this fork.
+
+## What this fork adds
+
+**Two more D&D editions.** Pick one per campaign when you run `/new-game` or `/import`. 5e works as before.
+
+| | D&D 3.5 | AD&D 2nd Edition |
+|---|---|---|
+| Combat | Full attacks, critical confirmation, touch and flat-footed AC | THAC0, descending AC, backstab, morale |
+| Saves and checks | Fort / Ref / Will, skill checks | Five saving throws, roll-under checks, thief skills |
+| Initiative | High goes first | Low goes first, rolled again every round |
+| At 0 HP | Disabled, dying below 0, dead at −10 | Death's Door (dead at −10), or dead at 0 if you prefer |
+| Experience | XP by challenge rating | A table per class; multi-class XP divided automatically |
+| Rules text | Looked up in the 3.5 SRD, downloaded on first use | Looked up in a local wiki index that you supply (not included) |
+
+Attack routines, saves and class math are done by scripts instead of by the model: `tools/gm-d35.sh` and `tools/gm-adnd2e.sh`. House rules can be set per campaign.
+
+**Faster turns.** With book search installed, the autosave loaded an embedding model after every turn. It no longer does: on our machine that step went from about 12 seconds to under one. Moving to a new place takes about half as long, and several dice can be rolled in one command.
+
+**Cleanup.** Text copied from a commercial novel in the test data was replaced with original lines, and an unused music track was removed.
+
+The new editions are covered by automated tests but have seen little real play so far.
+
+---
+
+## About the original project
+
 **A harness that turns Claude Code into a persistent Game Master — a holodeck door and a fresh 1980s D&D table.**
 
 You do not load a wiki. You step through a door. Someone you came to meet is already talking. The book stays on the GM's chair; the campaign file is a journal of where you've been, not an encyclopedia of every city the book named.
@@ -105,7 +132,7 @@ Got a favorite novel, a classic adventure module, a weird pulp paperback from th
 **Prerequisites:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
 
 ```bash
-git clone https://github.com/Sstobo/Claude-Code-Game-Master.git
+git clone https://github.com/c2lhu/Claude-Code-Game-Master.git
 cd Claude-Code-Game-Master
 ./install.sh
 ```
@@ -254,7 +281,7 @@ Installed automatically during setup via [uv](https://docs.astral.sh/uv/):
 
 Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — free to share and adapt for non-commercial use. See [LICENSE](LICENSE) for details.
 
-**This is a modified fork** of [Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by Sean Stobo, shared under the same license. Changed since December 2026: D&D 3.5 and AD&D 2nd Edition as playable editions, and faster turns. The full list is in the commit history. The original author does not endorse this fork.
+This fork was first modified in December 2026; [what changed](#what-this-fork-adds) is listed at the top and in the commit history.
 
 Dungeons & Dragons is a trademark of Wizards of the Coast. This is an unofficial, non-commercial fan project, not affiliated with or endorsed by them. The editions added here ship no rulebook text: rules are looked up from sources you provide or that are freely available online.
 
