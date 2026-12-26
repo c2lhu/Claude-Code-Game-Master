@@ -128,8 +128,6 @@ if   [ "$PCT" -ge 50 ]; then HPC="$GREEN"; STATE="Normal";   RULEC="$FAINT";    
 elif [ "$PCT" -ge 25 ]; then HPC="$AMBER"; STATE="Wounded";  RULEC="$AMBER";        ORNC="$AMBER";         STATEC="$AMBER"
 else                         HPC="$RED";   STATE="Critical"; RULEC="${BOLD}${RED}"; ORNC="${BOLD}${RED}";  STATEC="${BOLD}${RED}"
 fi
-# A named condition (poisoned, etc.) overrides the label but keeps the HP color.
-[ -n "$CONDS" ] && { STATE="$CONDS"; [ "$PCT" -ge 50 ] && STATEC="$AMBER"; }
 
 # At or below 0 HP the sheet's own word (disabled, dying, dead) says the most.
 case "$LIFE" in disabled|dying|dead) STATE="$(printf '%s' "$LIFE" | tr '[:lower:]' '[:upper:]')"; STATEC="${BOLD}${RED}" ;; esac
@@ -149,11 +147,11 @@ BAR=""
 # One tagged line per fact: "saves<US>Fort +6  Ref +11", "weapon<US>...". AD&D saves
 # are target numbers, so they carry no sign (those sheets have a thac0).
 US=$'\x1f'
-SAVES="" ; INIT="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; STANCE=""
+SAVES="" ; INIT="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; STANCE="" ; FEATS=""
 while IFS="$US" read -r TAG TEXT; do
     case "$TAG" in
         saves) SAVES="$TEXT" ;; init) INIT="$TEXT" ;; skills) SKILLS="$TEXT" ;;
-        weapon) WEAPON="$TEXT" ;; ready) READY="$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;;
+        weapon) WEAPON="$TEXT" ;; ready) READY="$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;; feats) FEATS="$TEXT" ;;
     esac
 done < <(
     jq -r '
@@ -174,7 +172,10 @@ done < <(
         ([list("equipment")[] | select(test("\\d*d\\d"))][0] // empty | "weapon\u001f" + .),
         (feature("readied|prepared|memorized") | "ready\u001f" + .),
         (feature("spell slots|slots") | "slots\u001f" + .),
-        (feature("stances?") | "stance\u001f" + .)
+        (feature("stances?") | "stance\u001f" + .),
+        # "Feats: A, B" or one "Feat: A" per line; long asides and rules text are dropped
+        ([list("features")[] | select(test("^feats?[^:]*:"; "i")) | sub("^[^:]*:\\s*"; "")
+          | gsub("\\s*\\([^)]{25,}\\)"; "") | sub(":.*$"; "")] | join(", ") | select(. != "") | "feats\u001f" + .)
     ' "$CHAR" 2>/dev/null
 )
 
@@ -245,12 +246,14 @@ divider "$RULEC" "$ORNC"
 printf '%s\n' "$L1"
 printf '%s\n' "$L2"
 
+fact "Effects" "$CONDS"
 fact "Saves" "${SAVES}${INIT:+${SAVES:+  │  }Initiative $INIT}"
 fact "Skills" "$SKILLS"
 fact "Weapon" "$WEAPON"
 fact "Ready" "$READY"
 fact "Slots" "$SLOTS"
 fact "Stances" "$STANCE"
+fact "Feats" "$FEATS"
 [ -n "$PARTY" ] && printf '  %sParty%s %s\n' "$DIM" "$RESET" "$PARTY"
 [ -n "$FIGHT" ] && fact "⚔ Fight" "$FIGHT"
 

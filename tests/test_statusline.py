@@ -63,7 +63,7 @@ FULL = {**HERO, "hp": {"current": 43, "max": 43}, "xp": 0, "initiative": 6,
         "saves": {"fort": 6, "ref": 11, "will": -1},
         "skills": {"hide": 14, "jump": 29, "spot": 3, "listen": 2, "tumble": 18, "swim": -2, "note": "x"},
         "equipment": ["Rope", "Courtblade (+14/+9, 1d10+10, 18-20/x2)", "Dagger (1d4)"],
-        "features": ["Feats: Dodge", "Readied (2): Emerald Razor, Sudden Leap", "Stances: Island of Blades",
+        "features": ["Feats: Dodge, Weapon Focus (courtblade)", "Readied (2): Emerald Razor, Sudden Leap", "Stances: Island of Blades",
                      "Spell slots: 1st 3/4"]}
 
 
@@ -73,7 +73,14 @@ def test_working_numbers(tmp_path):
     assert "Skills Jump +29, Tumble +18, Hide +14, Spot +3, Listen +2\n" in out
     assert "Weapon Courtblade (+14/+9, 1d10+10, 18-20/x2)" in out
     assert "Ready Emerald Razor, Sudden Leap" in out and "Stances Island of Blades" in out
-    assert "Slots 1st 3/4" in out
+    assert "Slots 1st 3/4" in out and "Feats Dodge, Weapon Focus (courtblade)" in out
+
+
+def test_feats_listed_one_per_line_lose_their_rules_text(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "features": [
+        "Feat: Power Attack", "Sneak Attack 1d6",
+        "Feat: Great Weapon Master (table ruling: the courtblade counts as heavy): -5 to hit, +10 damage"]})
+    assert "Feats Power Attack, Great Weapon Master\n" in out
 
 
 def test_adnd_saves_are_target_numbers(tmp_path):
@@ -83,7 +90,7 @@ def test_adnd_saves_are_target_numbers(tmp_path):
 
 def test_a_bare_sheet_adds_no_empty_lines(tmp_path):
     out = _hud(tmp_path, {**HERO, "hp": 9})
-    for label in ("Saves", "Skills", "Weapon", "Ready", "Slots", "Stances", "Party", "⚔ Fight"):
+    for label in ("Effects", "Saves", "Skills", "Weapon", "Ready", "Slots", "Stances", "Feats", "Party", "⚔ Fight"):
         assert f"  {label} " not in out
 
 
@@ -97,7 +104,7 @@ def test_long_lists_are_cut_to_the_width(tmp_path):
 
 def test_conditions_are_short_and_keep_their_case(tmp_path):
     out = _hud(tmp_path, {**HERO, "hp": 9, "conditions": ["Aid (+5 max HP, 8 hours)", "Prone"]})
-    assert "│ Aid, Prone" in out
+    assert "  Effects Aid, Prone\n" in out and "Normal\n" in out
 
 
 def test_party_shows_hp_and_enemies_only_their_state(tmp_path):
