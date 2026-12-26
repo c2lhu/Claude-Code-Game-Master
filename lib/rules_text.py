@@ -4,6 +4,7 @@ gm-rules.sh: rules text of the D&D edition being played.
 
 The active campaign's kit picks the source; `--edition dnd35|adnd2e` overrides it
 (and is needed when no campaign, or one of another kit, is active).
+`setup-2e <dump>` builds the 2e index, once.
 """
 
 import importlib
@@ -27,6 +28,9 @@ def active_kit() -> str:
 
 def main() -> int:
     argv = sys.argv[1:]
+    if argv[:1] == ["setup-2e"]:
+        from wiki2e import setup
+        return setup(argv[1:])
     if "--edition" in argv:
         i = argv.index("--edition")
         kit = argv[i + 1] if i + 1 < len(argv) else ""

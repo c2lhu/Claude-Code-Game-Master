@@ -1,55 +1,73 @@
 #!/usr/bin/env python3
 """
-AD&D 2e rules text from a local copy of the 2e wiki.
+AD&D 2e rules text from a local index of the 2e wiki (adnd2e.fandom.com).
 
-The index and its reader belong to a separate tool, the `adnd2e_wiki` package
-(stdlib only, one sqlite file). This file only borrows it: GM_ADND2E_WIKI in .env
-names the folder that holds the package. This side never writes there (the package
-itself may build its index on first use).
+The wiki's text is not part of this repo: you download the wiki's own dump and
+build the index once.
+
+  gm-rules.sh setup-2e ~/Downloads/adnd2e_pages_current.xml.7z
 
   "mind flayer" fireball        short entries, several at once
   --full "Death's Door"         whole pages
   --grep "long sword"           lines of rules text and tables that contain it
+
+The index lives in ~/.cache/gm-rules ($GM_RULES_CACHE), or in the file named by
+GM_ADND2E_INDEX if you already have one.
 """
 
 import argparse
 import os
 import re
+import sqlite3
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+
+from adnd2e_wiki import store
+from adnd2e_wiki.wikitext import render
+
+DUMP_PAGE = "https://adnd2e.fandom.com/wiki/Special:Statistics"
 SHORT = 1800
 _CORE = re.compile(r"\((?:PHB|DMG|MM)\)$")
 # Subrace, kit and setting pages share names with the thing itself; cards are art.
 _CARD = re.compile(r"Card Set\)$")
 
 
-class NoIndex(Exception):
-    pass
+def index_path() -> Path:
+    named = os.environ.get("GM_ADND2E_INDEX", "").strip()
+    if named:
+        return Path(named).expanduser()
+    return Path(os.environ.get("GM_RULES_CACHE") or Path.home() / ".cache/gm-rules") / "adnd2e-wiki.sqlite"
 
 
-def open_wiki():
-    """(store module, render function, connection) of the borrowed package."""
-    folder = os.environ.get("GM_ADND2E_WIKI", "").strip()
-    if not folder:
-        raise NoIndex("GM_ADND2E_WIKI is not set in .env (the folder that contains adnd2e_wiki/)")
-    root = Path(folder).expanduser()
-    if not (root / "adnd2e_wiki" / "store.py").is_file():
-        raise NoIndex(f"no adnd2e_wiki package in {root}")
-    keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True    # leave no trace in that folder
-    sys.path.insert(0, str(root))
+def setup(argv) -> int:
+    """Build the index from a dump."""
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(f"Usage: gm-rules.sh setup-2e <dump.xml.7z>\n"
+              f"Get the dump (\"Current pages\") from {DUMP_PAGE}", file=sys.stderr)
+        return 2
+    # Wrappers run from the project root: a relative path means the caller's folder first.
+    given = Path(argv[0]).expanduser()
+    dump = next((p for p in (Path(os.environ.get("CALLER_PWD") or ".") / given, given) if p.is_file()), None)
+    if dump is None:
+        print(f"[ERROR] no such file: {given}", file=sys.stderr)
+        return 1
+    target = index_path()
+    print(f"Building the 2e index from {dump.name}, about a minute...", flush=True)
     try:
-        from adnd2e_wiki import store
-        from adnd2e_wiki.wikitext import render
-        return store, render, store.connect()
-    except store.MissingDatabase as e:
-        raise NoIndex(f"the wiki index is not built yet: {e}")
-    finally:
-        sys.path.remove(str(root))
-        sys.dont_write_bytecode = keep
+        info = store.build(dump, target)
+    except (store.BadDump, ET.ParseError, OSError) as e:
+        for leftover in target.parent.glob(f"{target.stem}.{os.getpid()}.tmp*"):
+            leftover.unlink()
+        print(f"[ERROR] could not read that dump: {e}", file=sys.stderr)
+        return 1
+    print(f"[SUCCESS] {info['articles']} articles, newest edit {info['newest_edit']}: {target}")
+    return 0
 
 
-def _score(store, row, asked) -> int:
+def _score(row, asked) -> int:
     """Core book pages and pages with a stat block first; trading cards and
     'may refer to' pages last."""
     title, source = row["title"], store.source(row)
@@ -61,7 +79,7 @@ def _score(store, row, asked) -> int:
            (4 if _CORE.search(title) else 0) + (3 if "{{" in source[:400] else 0)
 
 
-def find(store, con, name):
+def find(con, name):
     """[(page, section or None)] for a name, best first."""
     pages, order = {}, []
 
@@ -76,10 +94,10 @@ def find(store, con, name):
     # "Mind Flayer" redirects to the family page "Illithid"; its stat block is "Illithid (MM)".
     for page, _ in list(pages.values()):
         add(store.find(con, page["title"]))
-    return sorted((pages[i] for i in order), key=lambda p: -_score(store, p[0], name))
+    return sorted((pages[i] for i in order), key=lambda p: -_score(p[0], name))
 
 
-def _grep(store, render, con, wanted):
+def _grep(con, wanted):
     """[(page, table header, line)]: rows with a cell of that name, other rows, prose;
     core books first within each."""
     found = []
@@ -122,13 +140,18 @@ def main(argv=None):
     if not a.names and not a.grep:
         ap.error("name something, or use --grep")
     try:
-        store, render, con = open_wiki()
-    except NoIndex as e:
-        print(f"[ERROR] AD&D 2e rules text is not available: {e}", file=sys.stderr)
+        con = store.connect(index_path())
+        con.execute("SELECT redirect, body FROM page LIMIT 1").fetchone()
+    except store.MissingDatabase as e:
+        print(f"[ERROR] no AD&D 2e rules index yet ({e}).\nDownload the wiki dump from {DUMP_PAGE} "
+              f"and run: gm-rules.sh setup-2e <dump>", file=sys.stderr)
+        return 3
+    except sqlite3.Error as e:
+        print(f"[ERROR] the 2e index cannot be read ({e}). Rebuild it: gm-rules.sh setup-2e <dump>", file=sys.stderr)
         return 3
 
     if a.grep:
-        hits = _grep(store, render, con, a.grep)
+        hits = _grep(con, a.grep)
         for title, header, line in hits[:None if a.full else 8]:
             print(f"{title}: {header + ' ' if header else ''}{line if a.full else line[:300]}")
         if not hits:
@@ -137,7 +160,7 @@ def main(argv=None):
 
     missing = 0
     for name in a.names:
-        found = find(store, con, name)
+        found = find(con, name)
         if not found:
             missing += 1
             near = store.search(con, name, 6, title_only=True) or store.search(con, name, 6)

@@ -13,9 +13,16 @@
 | Initiative | High goes first | Low goes first, rolled again every round |
 | At 0 HP | Disabled, dying below 0, dead at −10 | Death's Door (dead at −10), or dead at 0 if you prefer |
 | Experience | XP by challenge rating | A table per class; multi-class XP divided automatically |
-| Rules text | Looked up in the 3.5 SRD, downloaded on first use | Looked up in a local wiki index that you supply (not included) |
+| Rules text | Looked up in the 3.5 SRD, downloaded on first use | Looked up offline in the AD&D 2e wiki, after a [one-minute setup](#rules-text-for-ad-d-2e) |
 
 Attack routines, saves and class math are done by scripts instead of by the model: `tools/gm-d35.sh` and `tools/gm-adnd2e.sh`. House rules can be set per campaign.
+
+<a id="rules-text-for-ad-d-2e"></a>
+**Rules text for AD&D 2e.** The [AD&D 2e wiki](https://adnd2e.fandom.com/wiki/) quotes the rulebooks at length, so its text can't be shipped here. Download the "Current pages" dump from its [Statistics page](https://adnd2e.fandom.com/wiki/Special:Statistics), then run this once:
+
+```bash
+bash tools/gm-rules.sh setup-2e ~/Downloads/adnd2e_pages_current.xml.7z
+```
 
 **Faster turns.** With book search installed, the autosave loaded an embedding model after every turn. It no longer does: on our machine that step went from about 12 seconds to under one. Moving to a new place takes about half as long, and several dice can be rolled in one command.
 

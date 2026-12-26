@@ -160,7 +160,7 @@ default, so existing campaigns are untouched.
 |---|---|---|
 | Rules prose (named in the KIT block) | skill `gm-dnd35` | skill `gm-adnd2e` |
 | Arithmetic (persists nothing) | `gm-d35.sh` → `lib/d35.py` | `gm-adnd2e.sh` → `lib/adnd2e.py` |
-| Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: borrows the external `adnd2e_wiki` index named by `GM_ADND2E_WIKI` in `.env` |
+| Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: a local index of the 2e wiki, built once by `gm-rules.sh setup-2e <dump>` |
 | HP: `lethality: negative-hp`, floor from `hp_floor()`, names from `hp_state()` | 0 disabled, below dying, −10 dead | Death's Door: 0 to −9 dying, −10 dead; enemies die at 0. `"lethality": "gritty"` = dead at 0 |
 | Initiative | high first | low first, re-rolled each round with `gm-combat.sh initiative` |
 | XP | one table | one per class (`xp_by_class`); a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
@@ -170,8 +170,10 @@ Reaching −10 prints DEAD but leaves `status: dying`: `kill` stays the only wri
 `dead`, so the Death Protocol cannot be skipped. Adding an edition means a preset, a skill
 and a calculator; no manager should test for a kit name.
 
-The 2e index is deliberately not copied or rebuilt here: another project owns it. Without it
-`gm-rules.sh` exits 3 and says what is missing; everything else in the kit works.
+The repo ships the reader for the 2e wiki (`lib/adnd2e_wiki/`), never the wiki's text, which
+quotes the rulebooks at length. Without an index `gm-rules.sh` exits 3 and says how to build
+one; everything else in the kit works. The index goes to `~/.cache/gm-rules`, or wherever
+`GM_ADND2E_INDEX` in `.env` points.
 
 ## The kit decides which mechanics Skills are legitimate
 
