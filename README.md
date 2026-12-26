@@ -28,6 +28,8 @@ bash tools/gm-rules.sh setup-2e ~/Downloads/adnd2e_pages_current.xml.7z
 
 **A fuller status bar.** Saves, skills, main weapon, readied or prepared powers, party health and the current fight, so the GM no longer repeats your sheet in every reply.
 
+**A graphical panel (first step).** `bash tools/gm-ui.sh` opens a page beside the terminal that follows the game live: hit points, saves, powers, party and the fight order, with animations when something changes. It only reads the campaign, answers only to your own computer, and never shows the GM's notes or an enemy's hit points. You still play in the terminal.
+
 **Cleanup.** Text copied from a commercial novel in the test data was replaced with original lines, and an unused music track was removed.
 
 The new editions are covered by automated tests but have not been play-tested yet.

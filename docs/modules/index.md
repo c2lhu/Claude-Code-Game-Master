@@ -9,6 +9,7 @@
 * [RAG stack](rag-stack.md) - Two retrieval systems over the source book — 3000-char embedded chunks and a chapter-granularity index — plus the parts of each that are inert.
 * [Scene context — the two doors](scene-context.md) - What the harness pushes to the model each beat, and why "context" means two different things depending on which tool you call.
 * [The entity graph and name resolution](entity-graph.md) - Why entities cross-reference by name, how the alias resolver keeps that from breaking, and the ordered repair passes an import runs before the gate.
+* [The graphical panel](graphical-panel.md) - Why the browser panel is read-only and local, what it must never show, and how a change in a campaign file becomes an animation.
 * [The living world — consequences, clocks, world tick](living-world.md) - The three systems that make the world move on its own, and which of them are actually wired to fire.
 * [The NPC model](npc-model.md) - What an NPC carries beyond a description — inner life, canonical voice lines, party-member sheets, and proxy combat stats.
 * [The player character sheet](player-character.md) - Why the sheet has two shapes, which one is canonical, and how XP, death, and the spectacle award are persisted.
