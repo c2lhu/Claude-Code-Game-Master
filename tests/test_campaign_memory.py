@@ -129,3 +129,57 @@ def test_gm_recall_wrapper_top_k_eight(dcc_world):
     r = _gm_recall(dcc_world, "recall", _TOKEN, "--top-k", "8")
     assert r.returncode == 0, r.stdout + r.stderr
     assert len(json.loads(r.stdout)) == 8
+
+
+# --- refresh must stay cheap (Stop hook, every turn); recall embeds lazily ---
+
+def _fake_embedder(monkeypatch):
+    """Replace the model with a word-presence vector; returns the texts embedded."""
+    seen = []
+
+    def embed_batch(texts):
+        seen.extend(texts)
+        return [[1.0, float("dragon" in t), float("clown" in t)] for t in texts]
+
+    monkeypatch.setattr(CampaignMemory, "_embed_batch", staticmethod(embed_batch))
+    return seen
+
+
+def test_refresh_never_embeds(dcc_world, monkeypatch):
+    seen = _fake_embedder(monkeypatch)
+    m = CampaignMemory(dcc_world)
+    m.refresh()
+    m.add_arc("A brand new event.")
+    m.refresh()
+    assert seen == []
+
+
+def test_recall_embeds_only_new_entries_and_keeps_them(dcc_world, monkeypatch):
+    seen = _fake_embedder(monkeypatch)
+    monkeypatch.setattr(CampaignMemory, "_recall_semantic",
+                        staticmethod(lambda q, entries, vectors, k, p: entries[:k]))
+    m = CampaignMemory(dcc_world)
+    total = m.refresh()
+    m.recall("anything")
+    assert len(seen) == total
+    seen.clear()
+
+    m.add_arc("The dragon left the circus.")
+    m.refresh()
+    m.recall("anything")
+    assert seen == ["The dragon left the circus."]
+
+    data = m.json_ops.load_json("campaign-memory.json")
+    assert len(data["embeddings"]) == len(data["entries"])
+    for e, v in zip(data["entries"], data["embeddings"]):
+        assert v == [1.0, float("dragon" in e["text"]), float("clown" in e["text"])]
+
+
+def test_recall_uses_keywords_when_the_model_fails(dcc_world, monkeypatch):
+    def boom(texts):
+        raise OSError("model not available")
+
+    monkeypatch.setattr(CampaignMemory, "_embed_batch", staticmethod(boom))
+    m = CampaignMemory(dcc_world)
+    m.refresh()
+    assert m.recall("Remex soul crystal warehouse")

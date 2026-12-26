@@ -28,7 +28,8 @@ the harness adds over "a model pretending to be a GM" lives in the first and fou
    Skill; the Skill is loaded on demand rather than living in the always-on core. See
    [lean core and skill routing](../conventions/lean-core-and-skill-routing.md).
 3. **EXECUTE** — resolve through the active World Kit, never a hardcoded rule set.
-   Dice only ever come from `lib/dice.py`, one roll per command, never inlined.
+   Dice only ever come from `lib/dice.py`, never inlined; independent rolls
+   share one labelled command.
 4. **PERSIST** — write every state change *before* narrating. See
    [persist before narrate](../conventions/persist-before-narrate.md).
 5. **NARRATE** — prose length matched to the beat, and the action menu on or off per the

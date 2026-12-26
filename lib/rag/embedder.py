@@ -55,7 +55,13 @@ class LocalEmbedder:
             sys.stderr = io.StringIO()
             try:
                 from sentence_transformers import SentenceTransformer
-                self._model = SentenceTransformer(self.model_name)
+                try:
+                    # Cached copy first: the default asks the HF hub about every
+                    # file on every load, which costs seconds per tool call.
+                    self._model = SentenceTransformer(self.model_name, local_files_only=True)
+                except Exception:
+                    # Not downloaded yet (first run): fetch it.
+                    self._model = SentenceTransformer(self.model_name)
             finally:
                 sys.stderr = old_stderr
 

@@ -26,17 +26,21 @@ campaign memory keeps its own vectors inside `campaign-memory.json`, not in Chro
 
 ## Recall: semantic when it can be, keyword when it must
 
-Since 2026-08-13, `refresh` embeds every entry via `LocalEmbedder` when the RAG deps are
-installed, and `recall()` does cosine top-k over those vectors — so "have we met the
+When the RAG deps are installed, `recall()` embeds entries via `LocalEmbedder` and does
+cosine top-k over those vectors — so "have we met the
 clown before?" can now find a summary that says "Grimaldi". Default top-k is 5;
 `gm-recall.sh recall` takes `--top-k` when a scene needs a wider net. Without the deps,
 both degrade to the original keyword-overlap path, where recall finds an event only if
 the query reuses its **words** — query with names and nouns from the fiction there.
 
 Which path ran is invisible in the output. If recall quality seems paraphrase-blind,
-check whether `campaign-memory.json` has an `embeddings` key before blaming the query.
-Re-embedding is gated on a content hash of the entry texts, because `refresh` runs on
-every autosave and loading the model each turn would be felt.
+check whether `embeddings` in `campaign-memory.json` holds vectors before blaming the query.
+
+**`refresh` never loads the model; `recall()` does.** `refresh` runs in the Stop hook after
+every turn, and until 2026-12-26 it embedded there whenever a fact had been noted — a median
+~12 s the player waited through on each turn. Now it carries over the vectors of unchanged
+texts and leaves `null` for new ones; the next `recall()` embeds just those and stores them.
+`null` slots in the file are therefore normal, not corruption.
 
 `session-log.md` remains the canonical ledger; this module only reads it. It parses on the
 `## Session Started:` / `### Session Ended:` markers and skips `**`-prefixed footer lines,

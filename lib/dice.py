@@ -184,16 +184,24 @@ def main():
     import sys
     
     if len(sys.argv) < 2:
-        print("Usage: dice.py <notation>")
+        print('Usage: dice.py "[label: ]<notation>" ...')
         print("Examples: 1d20, 3d6+2, 2d20kh1 (advantage), 2d20kl1 (disadvantage)")
+        print('Several at once: "Stealth DC 15: 1d20+7" "Guard: 1d20+2"')
         sys.exit(1)
     
     roller = DiceRoller()
-    notation = sys.argv[1]
     
     try:
-        result = roller.roll(notation)
-        print(roller.format_result(result))
+        # Roll everything before printing: a typo in one shows no partial results.
+        lines = []
+        for arg in sys.argv[1:]:
+            label, sep, notation = arg.rpartition(':')
+            line = roller.format_result(roller.roll(notation))
+            lines.append(f"{label.strip()}: {line}" if sep else line)
+        out = "\n".join(lines)
+        if not sys.stdout.isatty():
+            out = re.sub(r'\x1b\[[0-9;]*m', '', out)  # colour codes only cost tokens here
+        print(out)
     except ValueError as e:
         print(f"Error: {e}")
         sys.exit(1)

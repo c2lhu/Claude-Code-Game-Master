@@ -7,19 +7,18 @@ It's designed to be siloed and modular - can be excluded without affecting core 
 Install dependencies: pip install -e ".[rag]" or uv pip install -e ".[rag]"
 """
 
-# Check for RAG dependencies availability
-RAG_AVAILABLE = False
-_MISSING_DEPS = []
+from importlib import import_module
+from importlib.util import find_spec
 
-try:
-    import sentence_transformers
-except ImportError:
-    _MISSING_DEPS.append("sentence-transformers")
-
-try:
-    import chromadb
-except ImportError:
-    _MISSING_DEPS.append("chromadb")
+# Look the dependencies up without importing them: sentence-transformers pulls in
+# torch (~5s), and every `rag.<submodule>` import runs this file, including the
+# keyword-only coarse index on each move.
+_MISSING_DEPS = [
+    name for name, module in (
+        ("sentence-transformers", "sentence_transformers"),
+        ("chromadb", "chromadb"),
+    ) if find_spec(module) is None
+]
 
 # Only mark available if all deps present
 RAG_AVAILABLE = len(_MISSING_DEPS) == 0
@@ -45,32 +44,26 @@ def require_rag():
         )
 
 
-# Conditional exports - only import classes if deps available
-if RAG_AVAILABLE:
-    from lib.rag.embedder import LocalEmbedder
-    from lib.rag.vector_store import CampaignVectorStore
-    from lib.rag.semantic_chunker import SemanticChunker
-    from lib.rag.rag_extractor import RAGExtractor
-    from lib.rag.extraction_queries import EXTRACTION_QUERIES, get_queries_for_type
-    from lib.rag.quote_extractor import QuoteExtractor
+# Exports resolve on first use, and only exist when the deps do.
+_EXPORTS = {
+    'LocalEmbedder': 'embedder',
+    'CampaignVectorStore': 'vector_store',
+    'SemanticChunker': 'semantic_chunker',
+    'RAGExtractor': 'rag_extractor',
+    'EXTRACTION_QUERIES': 'extraction_queries',
+    'get_queries_for_type': 'extraction_queries',
+    'QuoteExtractor': 'quote_extractor',
+}
 
-    __all__ = [
-        'RAG_AVAILABLE',
-        'check_rag_available',
-        'get_missing_deps',
-        'require_rag',
-        'LocalEmbedder',
-        'CampaignVectorStore',
-        'SemanticChunker',
-        'RAGExtractor',
-        'EXTRACTION_QUERIES',
-        'get_queries_for_type',
-        'QuoteExtractor',
-    ]
-else:
-    __all__ = [
-        'RAG_AVAILABLE',
-        'check_rag_available',
-        'get_missing_deps',
-        'require_rag',
-    ]
+__all__ = [
+    'RAG_AVAILABLE',
+    'check_rag_available',
+    'get_missing_deps',
+    'require_rag',
+] + (list(_EXPORTS) if RAG_AVAILABLE else [])
+
+
+def __getattr__(name):
+    if RAG_AVAILABLE and name in _EXPORTS:
+        return getattr(import_module(f"lib.rag.{_EXPORTS[name]}"), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

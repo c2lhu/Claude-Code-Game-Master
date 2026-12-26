@@ -98,24 +98,54 @@ class CampaignMemory(EntityManager):
     # ---- index build + recall ----
 
     def refresh(self) -> int:
-        """Rebuild the recall collection (called on save). Preserves arcs, and
-        (when RAG deps are installed) embeds entries for semantic recall —
-        re-embedding only when the entry texts actually changed, since this
-        runs on every autosave."""
+        """Rebuild the recall collection (called on save). Preserves arcs.
+
+        Never loads the embedding model: this runs in the Stop hook after every
+        turn, and the load costs seconds the player waits through. Vectors of
+        unchanged texts are carried over; new texts get None and are embedded by
+        the next recall(), which loads the model for its query anyway."""
         entries = self.gather()
         entries += [{"text": self._arc_text(a), "provenance": "our-story",
                      "source": "arc", "tier": "arc"} for a in self.arcs()]
         data = self.json_ops.load_json(self.memory_file) or {}
+        old = data.get("entries") or []
+        known = {e["text"]: v for e, v in zip(old, self._aligned_vectors(data, old)) if v}
         data["entries"] = entries
-
-        texts = [e["text"] for e in entries]
-        import hashlib
-        content_hash = hashlib.md5("\x1f".join(texts).encode("utf-8")).hexdigest()
-        if data.get("entries_hash") != content_hash:
-            data["entries_hash"] = content_hash
-            data["embeddings"] = self._embed_batch(texts)  # None when deps missing
+        data["embeddings"] = [known.get(e["text"]) for e in entries]
+        data.pop("entries_hash", None)  # superseded by per-entry None markers
         self.json_ops.save_json(self.memory_file, data)
         return len(entries)
+
+    @staticmethod
+    def _aligned_vectors(data, entries):
+        """Stored vectors, one slot per entry; all None if absent or misaligned."""
+        vectors = data.get("embeddings")
+        if vectors and len(vectors) == len(entries):
+            return list(vectors)
+        return [None] * len(entries)
+
+    def _complete_vectors(self, data):
+        """Embed whatever refresh() left pending and store it. None when it
+        can't be done (no RAG deps, no model): the caller uses keywords."""
+        entries = data["entries"]
+        vectors = self._aligned_vectors(data, entries)
+        pending = [i for i, v in enumerate(vectors) if not v]
+        if not pending:
+            return vectors
+        try:
+            fresh = self._embed_batch([entries[i]["text"] for i in pending])
+        except Exception:
+            return None
+        if fresh is None:
+            return None
+        for i, v in zip(pending, fresh):
+            vectors[i] = v
+        # Embedding takes seconds; don't write over a save that landed meanwhile.
+        current = self.json_ops.load_json(self.memory_file) or {}
+        if current.get("entries") == entries:
+            current["embeddings"] = vectors
+            self.json_ops.save_json(self.memory_file, current)
+        return vectors
 
     @staticmethod
     def _embed_batch(texts):
@@ -134,9 +164,9 @@ class CampaignMemory(EntityManager):
         when available, keyword overlap otherwise."""
         data = self.json_ops.load_json(self.memory_file) or {}
         entries = data.get("entries") or self.gather()
-        vectors = data.get("embeddings")
+        vectors = self._complete_vectors(data) if data.get("entries") else None
 
-        if vectors and len(vectors) == len(entries):
+        if vectors:
             hits = self._recall_semantic(query, entries, vectors, top_k, provenance)
             if hits is not None:
                 return hits
@@ -144,12 +174,12 @@ class CampaignMemory(EntityManager):
 
     @staticmethod
     def _recall_semantic(query, entries, vectors, top_k, provenance):
-        """Cosine top-k; None when deps are missing (caller falls back)."""
+        """Cosine top-k; None when the model can't load (caller falls back)."""
         try:
             from rag.embedder import LocalEmbedder
-        except ImportError:
+            q = LocalEmbedder().embed(query)
+        except Exception:
             return None
-        q = LocalEmbedder().embed(query)
         import math
         qn = math.sqrt(sum(x * x for x in q)) or 1.0
         scored = []

@@ -32,8 +32,9 @@ every runtime passage lookup still goes through.
 
 ## The whole stack is optional, and its absence is silent
 
-`lib/rag/__init__.py` probes for `sentence-transformers` and `chromadb` at import and sets
-`RAG_AVAILABLE`; the class exports simply do not exist when deps are missing. Callers
+`lib/rag/__init__.py` looks up `sentence-transformers` and `chromadb` without importing them
+(importing costs ~5 s, and every `rag.*` import runs that file) and sets `RAG_AVAILABLE`;
+the class exports resolve on first use and do not exist when deps are missing. Callers
 degrade rather than fail — see the bare `except` in
 [scene context](scene-context.md). Net effect: **a missing dependency, an unvectorized
 campaign, and a genuinely irrelevant query are indistinguishable from the outside.** Check
