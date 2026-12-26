@@ -5,7 +5,7 @@ description: Social / NPC interaction workflow — load NPC context, attitude ch
 
 # Social / NPC Interaction
 
-The DCs below are 5e — use them only when the scene-context KIT block says `dnd5e`.
+The DCs below are 5e — use them only when the scene-context KIT block says `dnd5e`. For `dnd35` the numbers are in `gm-dnd35`, for `adnd2e` in `gm-adnd2e`.
 
 ## 1. Load NPC context
 `bash tools/gm-context.sh "[npc]"` + `bash tools/gm-npc.sh status "[name]"`. Surface the NPC's `goal`, `current_mood`, secret-EXISTENCE (never the text), `bonds`, and `voice` (`gm-npc.sh voice`). Check prior interactions + active quests.

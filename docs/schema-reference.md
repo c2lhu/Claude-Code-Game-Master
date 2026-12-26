@@ -468,7 +468,7 @@ See [the player character sheet](modules/player-character.md).
   "xp": {"current": 0, "next_level": 300},
 
   "conditions": [],
-  "status": "alive | dying | dead",
+  "status": "alive | disabled | dying | dead"   // disabled: exactly 0 HP under a negative-hp kit,
   "died_at": "ISO timestamp (set by gm-player.sh kill)",
   "cause": "string",
   "visual_appearance": {"…11 fixed fields — see lib/visual_appearance.py"},
@@ -559,7 +559,7 @@ how a world plays without baking in D&D 5e.
 ```json
 {
   "name": "Dungeon Crawler Carl",
-  "kit": "custom | dnd5e   (absent = custom; dnd5e unlocks the D&D mechanics skills + dnd5eapi)",
+  "kit": "custom | dnd5e | dnd35 | adnd2e   (absent = custom; an edition unlocks its own rules skill and sources, see lib/editions.py)",
   "stat_schema": { "attributes": ["str","con","dex","int"], "vitals": ["hp"] },
   "progression": { "model": "milestone | xp-levels | resource-axis", "...": "model config (thresholds/tiers/resource)" },
   "resolution": { "model": "d20-vs-dc" },

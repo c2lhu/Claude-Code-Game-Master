@@ -5,7 +5,7 @@ description: Skill-check resolution — when to roll, the DC ladder, fail-forwar
 
 # Skill Checks
 
-The DC ladder below is 5e — use it only when the scene-context KIT block says `dnd5e`.
+The DC ladder below is 5e — use it only when the scene-context KIT block says `dnd5e`. For `dnd35` the numbers are in `gm-dnd35`, for `adnd2e` in `gm-adnd2e`.
 
 ## When to roll (dice add fun)
 - Uncertain outcome — could go either way

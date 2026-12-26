@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager
+from game_core import hp_state
 import visual_appearance as va_mod
 
 
@@ -71,6 +72,7 @@ class NPCManager(EntityManager):
     def __init__(self, world_state_dir: str = None):
         super().__init__(world_state_dir)
         self.npcs_file = "npcs.json"
+        self._kit_base = world_state_dir   # what WorldKit resolves the campaign from
 
     def create_npc(self, name: str, description: str, attitude: str) -> bool:
         """
@@ -557,6 +559,12 @@ class NPCManager(EntityManager):
         return {name: data for name, data in npcs.items()
                 if data.get('is_party_member')}
 
+    def _lethality(self):
+        """(lethality model, lowest tracked HP) of the active World Kit."""
+        from world_kit import WorldKit
+        kit = WorldKit(self._kit_base)
+        return kit.lethality(), kit.hp_floor()
+
     def update_npc_hp(self, name: str, amount: int) -> bool:
         """
         Update an NPC's HP (party members only).
@@ -570,14 +578,17 @@ class NPCManager(EntityManager):
         hp = sheet.get('hp', {'current': 10, 'max': 10})
 
         old_hp = hp['current']
-        hp['current'] = max(0, min(hp['max'], hp['current'] + amount))
+        lethality, floor = self._lethality()
+        hp['current'] = max(floor, min(hp['max'], hp['current'] + amount))
         npcs[name]['character_sheet']['hp'] = hp
 
         if self._save_entities(self.npcs_file, npcs):
             action = "healed" if amount > 0 else "damaged"
             print(f"[SUCCESS] {name} {action}: {old_hp} → {hp['current']}/{hp['max']} HP")
-            if hp['current'] == 0:
-                print(f"[WARNING] {name} is at 0 HP!")
+            state = hp_state(hp['current'], lethality)
+            if state != 'ok':
+                label = f" ({state})" if lethality.get('model') == 'negative-hp' else ""
+                print(f"[WARNING] {name} is at {hp['current']} HP!{label}")
             return True
         return False
 
@@ -778,7 +789,7 @@ class NPCManager(EntityManager):
             ac_str = f"AC: {ac}"
 
             # Warning for low HP
-            if hp['current'] == 0:
+            if hp['current'] <= 0:
                 hp_str += " [DOWN!]"
             elif hp['current'] <= hp['max'] // 4:
                 hp_str += " [CRITICAL]"

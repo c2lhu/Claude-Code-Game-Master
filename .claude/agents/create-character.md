@@ -19,6 +19,11 @@ or `uv run python lib/world_kit.py info`. `WorldKit.kit()` returns `ruleset.kit`
 `'custom'` if the field is missing (live Conan campaigns have no `kit` field).
 
 - If kit is **exactly** `'dnd5e'` → **dnd5e branch** below.
+- If kit is `'adnd2e'` → follow `.claude/skills/gm-adnd2e/characters.md` the same way,
+  with `gm-adnd2e.sh build`.
+- If kit is `'dnd35'` → follow `.claude/skills/gm-dnd35/characters.md` start to finish
+  (3.5 classes, `gm-d35.sh build`, `gm-rules.sh`); use neither branch below, only the
+  `visual_appearance` keys.
 - Anything else (`'custom'`, `'hyborian'`, omitted field, …) → **generic spine**.
   Never run the 5e race/class/spell path on the generic spine.
 

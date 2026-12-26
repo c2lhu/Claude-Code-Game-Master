@@ -1,0 +1,79 @@
+---
+name: gm-dnd35
+description: D&D 3.5 rules for play — attack routines, saves, skill checks, magic, conditions, negative HP and dying, XP by CR. Load once when the scene-context KIT block says `dnd35`, before the first roll; it replaces gm-combat, gm-spellcasting, gm-conditions and the DC ladder in gm-skills. For creating or levelling a character read characters.md next to it.
+---
+
+# D&D 3.5
+
+**Only for kit `dnd35`** (see the scene-context KIT block). This edition has no advantage, proficiency bonus, death saves, short rests or concentration slots. `house rule:` lines in the KIT block beat everything here.
+
+## Two tools: never do this from memory
+- **Rules text:** `bash tools/gm-rules.sh "mind flayer" fireball "improved trip"` takes several names at once; `--full` for a whole entry, `--grep "..."` to search. A creature or spell needs one lookup, before its first use. "Not SRD" results may be 3.0: say so if it matters. NOT FOUND means you rule on it openly, not that you invent a rule.
+- **Dice and arithmetic:** `bash tools/gm-d35.sh`
+  - `attack --bonus +9/+4 --ac 17 --dmg 1d10+9 --crit 18-20/x2 [--extra 2d6] [--pa 3 --hands 2] [--dr 5] [--miss 20]` rolls the whole routine with threats and confirmations. `--extra` is what a critical does not multiply (sneak attack, flaming). `--bonus` is before Power Attack. Use touch or flat-footed AC when it applies.
+  - `save "Guard 1:+3" "Guard 2:+3" --dc 16 --half 28 [--evasion]`
+  - `check "Hide:+12" --dc 20` or `--vs "Guard Spot:+3"`
+  - `xp --level 4 --cr 3 --count 2 --party 3`
+
+The book in play outranks the SRD for its own creatures and items. If that book is from another edition, use the 3.5 version of the creature, and keep the book's names, numbers present and tactics.
+
+## Rolls
+- Attack: natural 20 hits and threatens, natural 1 misses. Saves: natural 20 succeeds, natural 1 fails. **Skill and ability checks have no automatic success or failure**: a 20 or 1 only colours the telling, whatever the general dice rule in CLAUDE.md says.
+- DC: very easy 0, easy 5, average 10, tough 15, challenging 20, formidable 25, heroic 30, nearly impossible 40. Take 10 when not threatened or distracted; take 20 when there is time and failure costs nothing.
+- Typical −2/+2 for circumstances. Same-named bonuses don't stack (the best counts); dodge, circumstance and untyped ones do.
+- Decide what failure costs before rolling, as gm-skills says. That craft advice still applies; its numbers don't.
+
+## A round
+Initiative 1d20 + Dex, high to low. Everyone is flat-footed until they first act. Surprise round: one standard or move action.
+On a turn: standard + move, or two moves, or one full-round action; plus one swift, free actions, and a 5-ft step if there is no other movement. **More than one attack needs a full attack** (full-round).
+**Attacks of opportunity** (one a round without Combat Reflexes): leaving a threatened square (not by 5-ft step or withdraw), casting, shooting, standing up, drinking a potion, or trying to disarm, grapple, trip, sunder or bull rush without the feat. Tumble DC 15 avoids the movement one.
+
+| Situation | Effect |
+|---|---|
+| Flanking | +2 melee, enables sneak attack |
+| Charge | +2 attack, −2 AC, straight line of 10 ft or more, one attack |
+| Higher ground / invisible attacker | +1 melee / +2, target loses Dex |
+| Shooting into melee | −4 without Precise Shot |
+| Range | −2 per increment past the first |
+| Cover | +4 AC, +2 Reflex |
+| Concealment / total | 20% / 50% miss (`--miss`) |
+| Fighting defensively / total defense | −4 attack, +2 AC / +4 AC, no attack |
+| Two weapons | −6 main, −10 off; light off-hand −4/−8; with the feat −4/−4, light −2/−2 |
+| Prone | −4 melee attack; AC −4 against melee, +4 against ranged |
+
+Trip, grapple, disarm, bull rush, sunder: `gm-rules.sh` the manoeuvre before resolving it.
+
+## Harm
+Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`: they count below zero.
+- **0 HP: disabled.** One move or standard action; a strenuous one costs 1 HP.
+- **−1 to −9: dying.** Unconscious. Each round 10% to stabilise (`1d100`, 1–10), otherwise −1 HP. Heal DC 15 or any magical healing stops it.
+- **−10: dead.** Run `gm-player.sh kill` and the Death Protocol.
+- 50+ damage from one attack: Fort DC 15 or die.
+- Coup de grace on a helpless target: full-round, automatic critical, then Fort DC 10 + damage or die.
+- Natural healing: 1 HP per level for a night's rest. No short rests.
+
+## Magic
+- Save DC 10 + spell level + casting ability modifier (monster abilities 10 + half HD + ability modifier). Spell resistance: 1d20 + caster level against SR.
+- Casting provokes. **Defensively:** Concentration DC 15 + spell level. **Hit while casting:** DC 10 + damage + spell level. **Grappled:** DC 20 + spell level, no somatic components, components in hand.
+- Prepared casters prepare each slot; sorcerers and bards spend slots freely. Slots return after 8 hours of rest (arcane) or at the set hour of prayer (divine).
+- Bonus slots of a spell level the caster can cast: `(modifier − spell level) div 4 + 1`, if the modifier is at least the spell level.
+- Clerics swap a prepared spell for *cure* (good) or *inflict* (evil) of the same level.
+- Track uses per day on the sheet and persist every one spent.
+- Martial adepts (Tome of Battle): maneuvers are readied and expended; recovery differs by class, so look the class up.
+
+## Conditions
+| | |
+|---|---|
+| Shaken / sickened | −2 attacks, saves, checks (sickened also −2 damage) |
+| Frightened / panicked | shaken, and flees / also drops what it holds |
+| Fatigued / exhausted | −2 Str and Dex, no run or charge / −6 and half speed |
+| Entangled | −2 attack, −4 Dex, half speed; Concentration DC 15 + level to cast |
+| Dazed / stunned | no actions / also drops held things, −2 AC, loses Dex to AC |
+| Nauseated | one move action only |
+| Blinded | loses Dex to AC, −2 AC, half speed, 50% miss |
+| Paralyzed, asleep, bound (helpless) | Dex 0 (−5), attackers +4 melee, coup de grace |
+| Grappling | no Dex to AC against others, threatens nothing |
+| Negative level | −1 attacks, saves, checks, −5 HP, one highest spell lost |
+
+## Experience
+Milestone campaigns: the GM grants levels at story beats, no XP arithmetic. Otherwise, after the fight: `gm-d35.sh xp` for each CR, add them up, then `gm-player.sh xp "<name>" +N`. Award clever non-kill wins as if the enemy was beaten. On LEVEL_UP read `characters.md`.

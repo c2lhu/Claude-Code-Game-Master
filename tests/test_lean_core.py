@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ALL_SKILLS = ["gm-combat", "gm-spellcasting", "gm-conditions", "gm-levelup",
-              "gm-dungeon", "gm-craft", "gm-skills", "gm-social"]
+              "gm-dungeon", "gm-craft", "gm-skills", "gm-social", "gm-dnd35", "gm-adnd2e"]
 
 
 def _claude_md():

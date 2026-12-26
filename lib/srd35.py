@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""
+Read the actual D&D 3.5 rules text instead of remembering it.
+
+  srd35.py "power attack" goblin          entries from the SRD, shortened
+  srd35.py --full fireball                the whole entry
+  srd35.py --grep "attacks of opportunity"   search every SRD entry
+  srd35.py "mind flayer" swordsage        not in the SRD: falls through to other sites
+
+The SRD (Open Game Content) is read from a static copy; the first run downloads it
+(~140 pages) and everything after that is offline. Names outside it are looked up
+live, one page each, on realmshelps.net (creatures) and dndtools.net (other books).
+Pages are cached outside the repo in ~/.cache/gm-rules ($GM_RULES_CACHE).
+Exit code 1 = something was not found: say so, never fill the gap from memory.
+"""
+
+import argparse
+import html
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+SRD = "https://ics.upjs.sk/~novotnyr/adnd/srd/"
+BOOKS = "https://dndtools.net/"
+CREATURES = "https://www.realmshelps.net/monsters/block/"
+CACHE = Path(os.environ.get("GM_RULES_CACHE", Path.home() / ".cache/gm-rules"))
+UA = {"User-Agent": "gm-rules-lookup/1.0 (personal reference use)"}
+HEAD = re.compile(r"<h([1-6])[^>]*>(.*?)</h\1>", re.S | re.I)
+SHORT = 1800
+
+
+def fetch(url, retries=2):
+    f = CACHE / re.sub(r"[^A-Za-z0-9.-]+", "_", url)[-150:]
+    if f.exists() and f.stat().st_size:
+        return f.read_text("utf8")
+    for n in range(retries + 1):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+                raw = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or n == retries:
+                raise
+        except OSError:
+            if n == retries:
+                raise
+        time.sleep(1 + n)
+    try:
+        text = raw.decode("utf8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", "replace")
+    if "Just a moment..." in text[:600]:
+        raise OSError(f"{url} answers scripts with a browser check")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f.write_text(text, "utf8")
+    return text
+
+
+def plain(s):
+    s = re.sub(r"<(script|style)\b.*?</\1>", " ", s, flags=re.S | re.I)
+    s = re.sub(r"</(p|tr|li|h\d|table)>|<br\s*/?>", "\n", re.sub(r"[ \t\r\n]+", " ", s), flags=re.I)
+    s = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", html.unescape(re.sub(r"<[^>]+>", " ", s)).replace("’", "'"))
+    return "\n".join(x for x in (re.sub(r"\s+", " ", line).strip() for line in s.split("\n")) if x)
+
+
+def words(s):
+    s = html.unescape(re.sub(r"<[^>]+>", " ", s)).lower().replace("’", "'").replace("'", "")
+    return re.findall(r"[a-z]+|\d+", re.sub(r"\[[^\]]*\]", " ", s))
+
+
+def key(s):
+    """Order-free name key, so 'Mass Heal' finds 'Heal, Mass'."""
+    return "".join(sorted(w for w in words(s) if w not in ("the", "of")))
+
+
+def load():
+    """All SRD entries as (key, title, url, html)."""
+    pages = sorted(set(re.findall(r'href="([A-Za-z]+\.html)"', fetch(SRD))))
+    with ThreadPoolExecutor(6) as ex:
+        texts = list(ex.map(lambda p: fetch(SRD + p), pages))
+    out = []
+    for page, text in zip(pages, texts):
+        heads = list(HEAD.finditer(text))
+        for i, m in enumerate(heads):
+            end = next((n.start() for n in heads[i + 1:] if n.group(1) <= m.group(1)), len(text))
+            title = " ".join(plain(m.group(2)).split())
+            anchor = re.search(r'name="([^"]+)"', m.group(0))
+            if title:
+                out.append((key(title), title, SRD + page + ("#" + anchor.group(1) if anchor else ""),
+                            text[m.start():end]))
+    return out
+
+
+def find(entries, name):
+    """SRD entries with this name: longest real text first, spells and powers before
+    a namesake skill, epic versions last."""
+    k = key(name)
+    hits = [e for e in entries if k in (e[0], key(re.sub(r"\(.*?\)", "", e[1])))] or \
+           [e for e in entries if key(e[1].split(",")[-1]) == k]          # "Angel, Planetar"
+    hits.sort(key=lambda e: (len(plain(e[3])) < 60, "epic" in e[2],
+                             not re.search(r"/(spells|psionicPowers)[A-Z]", e[2])))
+    seen, out = set(), []
+    for e in hits:                                                         # same text on several pages
+        k = key(plain(e[3]))
+        if k not in seen:
+            seen.add(k)
+            out.append(e)
+    return out
+
+
+def creature(name):
+    """[(url, text)] from realmshelps.net; its blocks name the source book at the end."""
+    url = CREATURES + urllib.parse.quote("_".join(w[:1].upper() + w[1:] for w in name.split()))
+    try:
+        text = plain(fetch(url))
+    except OSError:
+        return []
+    m = re.search(r"Site Search:\s*(.+?)(?:\nHome\n|$)", text, re.S)
+    return [(url, m.group(1).strip())] if m and "Hit Dice" in m.group(1) else []
+
+
+def book(name):
+    """[(url, text)] from dndtools.net: a class page by address, then its listings.
+    It files 'Greater X' as 'X, Greater' and spells names without apostrophes."""
+    word = re.sub(r"^(greater|lesser|mass|improved|legion's) ", "", name.lower()).split(",")[0]
+    out, done = [], set()
+    try:
+        url = f"{BOOKS}classes/{'-'.join(words(name))}/"
+        body = plain(fetch(url)).split("» Classes »", 1)[1].strip()
+        return [(url, re.split(r"Comments|Update cookie", body)[0])]
+    except (OSError, IndexError):
+        pass
+    for kind in ("spells", "feats", "items", "monsters", "races"):
+        for q in dict.fromkeys((name, word)):
+            try:
+                listing = fetch(f"{BOOKS}{kind}/?name={urllib.parse.quote_plus(q)}")
+            except OSError:
+                continue
+            for path in dict.fromkeys(re.findall(rf'href="(/{kind}/(?:[a-z0-9-]+--\d+/)?[a-z0-9-]+/)"', listing)):
+                slug = re.sub(r"--\d+$", "", path.strip("/").split("/")[-1]).replace("-", " ")
+                if path in done or key(slug) != key(name):
+                    continue
+                done.add(path)
+                try:
+                    page = fetch(BOOKS.rstrip("/") + path)
+                except OSError:
+                    continue
+                m = re.search(r"<h2[^>]*>(?!\s*(?:Loading|Feats\. )).*", page, re.S)
+                body = plain(m.group(0) if m else page)
+                out.append((BOOKS.rstrip("/") + path,
+                            re.split(r"Comments|Also appears in|Facebook|Update cookie", body)[0]))
+    return out
+
+
+def shorten(text, full):
+    return text if full or len(text) <= SHORT else text[:SHORT].rsplit(" ", 1)[0] + " … (--full for the rest)"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("names", nargs="*")
+    ap.add_argument("--full", action="store_true", help="whole entries")
+    ap.add_argument("--grep", metavar="REGEX", help="lines of the SRD that match")
+    a = ap.parse_args()
+    if not a.names and not a.grep:
+        ap.error("name something, or use --grep")
+    try:
+        entries = load()
+    except OSError as e:
+        print(f"[ERROR] the SRD is not cached and cannot be downloaded: {e}", file=sys.stderr)
+        return 1
+    if a.grep:
+        rx, seen = re.compile(a.grep, re.I), set()
+        for _, title, _, text in sorted(entries, key=lambda e: len(e[3])):
+            for line in plain(text).split("\n"):
+                if rx.search(line) and line not in seen and (a.full or len(seen) < 12):
+                    seen.add(line)
+                    print(f"{title}: {line if a.full else line[:300]}")
+        if not seen:
+            print("[NOT FOUND] nothing in the SRD matches")
+            return 1
+    missing = 0
+    for name in a.names:
+        hits = find(entries, name)
+        if hits:
+            _, title, _, text = hits[0]
+            print(f"=== {title} (SRD 3.5)\n{shorten(plain(text), a.full)}")
+            if len(hits) > 1:
+                print(f"(also: {', '.join(h[1] for h in hits[1:4])})")
+            continue
+        other = creature(name) or book(name)
+        for url, text in other[:1 if not a.full else 3]:
+            print(f"=== {name} (not SRD; check the edition) {url}\n{shorten(text, a.full)}")
+        if not other:
+            missing += 1
+            near = sorted({e[1] for e in entries if key(name) and all(w in words(e[1]) for w in words(name))})
+            print(f"[NOT FOUND] {name}. In the SRD with those words: {', '.join(near[:8]) or 'nothing'}")
+    return bool(missing)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except BrokenPipeError:  # piped into head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)

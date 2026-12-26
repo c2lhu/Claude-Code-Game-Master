@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager
 from character_schema import to_flat, is_open_schema
+from game_core import hp_state
 
 
 class PlayerManager(EntityManager):
@@ -100,7 +101,7 @@ class PlayerManager(EntityManager):
             self._kit = WorldKit(self._kit_base)
         return self._kit
 
-    def _xp_thresholds(self):
+    def _xp_thresholds(self, char: Dict = None):
         """Level thresholds from the active World Kit (xp-levels model), else the
         default table. Index L = XP required to reach level L+1; index 0 == 0.
 
@@ -113,12 +114,20 @@ class PlayerManager(EntityManager):
         thresholds = getattr(progression, 'thresholds', None)
         if progression.name == "xp-levels" and thresholds:
             return [0] + list(thresholds)
+        edition = self.world_kit().edition()
+        if edition.get('xp_by_class'):
+            # Multi-class sheets level in _award_multiclass_xp; [0] = no table, never level here.
+            from adnd2e import xp_thresholds
+            return [0] + (xp_thresholds((char or {}).get('class')) or [])
+        edition_table = edition.get('xp_thresholds')
+        if edition_table:
+            return [0] + list(edition_table)
         return self.DEFAULT_XP_THRESHOLDS
 
-    def _max_level(self) -> int:
+    def _max_level(self, char: Dict = None) -> int:
         """Top level this kit's threshold table describes (5e's 20 is just the
         default table's length, not a law of the engine)."""
-        return len(self._xp_thresholds())
+        return len(self._xp_thresholds(char))
 
     def _xp_view(self, char: Dict) -> Dict[str, int]:
         """{current, next_level} READ off the sheet without writing anything.
@@ -127,7 +136,7 @@ class PlayerManager(EntityManager):
         is created: a milestone or resource-axis sheet that has never tracked XP
         must not grow a phantom xp object just because something read it.
         """
-        thresholds = self._xp_thresholds()
+        thresholds = self._xp_thresholds(char)
         level = char.get('level', 1)
         raw = char.get('xp', 0)
 
@@ -187,7 +196,7 @@ class PlayerManager(EntityManager):
         summary = f"{char.get('name', name)} - {char.get('race', '?')} {char.get('class', '?')} Level {char.get('level', 1)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {gold})"
         summary += self._vitals_summary(char)
         status = char.get('status')
-        if status in ('dying', 'dead'):
+        if status in ('disabled', 'dying', 'dead'):
             summary += f" | {status.upper()}"
         conditions = char.get('conditions', [])
         if conditions:
@@ -245,12 +254,18 @@ class PlayerManager(EntityManager):
             print(f"[ERROR] Character '{name}' not found")
             return {'success': False}
 
+        if self.world_kit().edition().get('xp_by_class'):
+            from adnd2e import multiclass
+            classes = multiclass(char)
+            if classes:
+                return self._award_multiclass_xp(name, char, classes, amount)
+
         current_xp = self._xp_view(char)['current'] + amount
         current_level = char.get('level', 1)
 
         # Check for level up — bound by the active kit's thresholds, not a hardcoded 20.
-        thresholds = self._xp_thresholds()
-        max_level = self._max_level()
+        thresholds = self._xp_thresholds(char)
+        max_level = self._max_level(char)
         new_level = current_level
         while new_level < len(thresholds) and current_xp >= thresholds[new_level]:
             new_level += 1
@@ -285,9 +300,39 @@ class PlayerManager(EntityManager):
             print(f"XP: {current_xp}/{next_threshold if new_level < max_level else 'MAX'}")
         else:
             print(f"XP_GAIN {char.get('name', name)} gained {amount} XP!")
+            if len(thresholds) == 1:
+                print(f"NOTE: no XP table for class '{char.get('class', '')}' — write PHB class names, "
+                      f"'Fighter' or 'Fighter/Mage'")
             print(f"XP: {current_xp}/{next_threshold if new_level < max_level else 'MAX'}")
 
         return result
+
+    def _award_multiclass_xp(self, name: str, char: Dict, classes: Dict, amount: int) -> Dict[str, Any]:
+        """AD&D multi-class: the award is divided evenly, each class levels by itself.
+        The sheet's own `xp` is the sum and its `level` the highest class level."""
+        import re
+        from adnd2e import award_multiclass
+        r = award_multiclass(classes, amount)
+        old_level = max(c['level'] for c in classes.values())
+        char['classes'] = r['classes']
+        char['level'] = max(c['level'] for c in r['classes'].values())
+        char['xp'] = {'current': r['total'], 'next_level': r['next_total']}
+        if re.search(r'\d', str(char['class'])):        # 'Fighter 5/Mage 4' keeps showing the truth
+            char['class'] = '/'.join(f"{n.title()} {c['level']}" for n, c in r['classes'].items())
+        if not self._save_character(name, char):
+            return {'success': False}
+
+        who = char.get('name', name)
+        if r['gained']:
+            rose = ', '.join(f"{n.title()} {r['classes'][n]['level']}" for n in r['gained'])
+            print(f"LEVEL_UP {who} gained {amount} XP and rose to {rose}!")
+        else:
+            print(f"XP_GAIN {who} gained {amount} XP!")
+        print(f"XP: {r['share']} to each class — "
+              + ', '.join(f"{n.title()} {c['level']}: {c['xp']}" for n, c in r['classes'].items()))
+        return {'success': True, 'name': who, 'xp_gained': amount, 'current_xp': r['total'],
+                'next_level_xp': r['next_total'], 'level_up': bool(r['gained']),
+                'old_level': old_level, 'new_level': char['level'], 'classes': r['classes']}
 
     def _spectacle_config(self) -> Dict[str, Any]:
         """Spectacle tier table + optional follower currency from the active kit.
@@ -390,7 +435,7 @@ class PlayerManager(EntityManager):
         next_level_xp = xp['next_level']
 
         # Check if ready to level up (top level comes from the kit's table)
-        ready_to_level = current_xp >= next_level_xp and current_level < self._max_level()
+        ready_to_level = current_xp >= next_level_xp and current_level < self._max_level(char)
         remaining = next_level_xp - current_xp if not ready_to_level else 0
 
         char_name = char.get('name', name)
@@ -443,17 +488,20 @@ class PlayerManager(EntityManager):
                 'error': 'character is dead',
             }
 
-        # Apply change and clamp between 0 and max
-        new_hp = max(0, min(current_hp + amount, max_hp))
+        # Apply change and clamp between the kit's floor (0, or -10 in 3.5) and max
+        lethality = self.world_kit().lethality()
+        new_hp = max(self.world_kit().hp_floor(), min(current_hp + amount, max_hp))
         char['hp']['current'] = new_hp
+        state = hp_state(new_hp, lethality)
 
         # Track the dying gate. 0 HP -> dying (unless already dead). Healing off
-        # 0 -> alive. A 'dead' status is sticky (only kill_character sets it; only
+        # it -> alive. Reaching a negative-hp kit's death line still reads 'dying'
+        # here: `kill` records the death, so the Death Protocol always runs. A 'dead' status is sticky (only kill_character sets it; only
         # an explicit revive would clear it), so it is never silently overwritten.
         if char.get('status') != 'dead':
-            if new_hp == 0:
-                char['status'] = 'dying'
-            elif new_hp > 0 and char.get('status') == 'dying':
+            if state != 'ok':
+                char['status'] = 'disabled' if state == 'disabled' else 'dying'
+            elif char.get('status') in ('dying', 'disabled'):
                 char['status'] = 'alive'
 
         # Save character
@@ -470,7 +518,11 @@ class PlayerManager(EntityManager):
 
         print(f"HP: {new_hp}/{max_hp}")
 
-        if new_hp == 0:
+        if state == 'dead':
+            print(f"STATUS: DEAD ({new_hp} HP) — record it with gm-player.sh kill")
+        elif state == 'disabled':
+            print("STATUS: DISABLED (one move or standard action a round)")
+        elif state == 'dying':
             print("STATUS: UNCONSCIOUS")
         elif new_hp <= max_hp // 4:
             print("STATUS: BLOODIED")
@@ -481,7 +533,7 @@ class PlayerManager(EntityManager):
             'hp_change': amount,
             'current_hp': new_hp,
             'max_hp': max_hp,
-            'unconscious': new_hp == 0,
+            'unconscious': state in ('dying', 'dead'),
             'bloodied': 0 < new_hp <= max_hp // 4,
             'status': char.get('status', 'alive'),
         }

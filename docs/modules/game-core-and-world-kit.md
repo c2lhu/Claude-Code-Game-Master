@@ -136,7 +136,7 @@ omitted. `uv run python lib/game_core.py` runs their edge-case self-check.
 `classify_harm(current_hp, max_hp, amount, lethality)` is the same shape — a pure
 classifier returning `{new_hp, outcome}` (`ok`/`dying`/`dead`) under the kit's
 `WorldKit.lethality()` model. Default `death-saves` is 5e-faithful (0 HP → dying,
-massive overkill → dead); `gritty` makes 0 HP death; `massive_damage_at` lowers the
+massive overkill → dead); `gritty` makes 0 HP death; `negative-hp` counts below zero (D&D 3.5); `massive_damage_at` lowers the
 instant-death bar. The death-save ceremony itself stays in `gm-combat` / the Death
 Protocol — the core only says whether a hit is survivable, dying, or fatal.
 
@@ -148,6 +148,30 @@ named_track, a **Sorcery's Price** price_roll — read by `WorldKit.systems()`
 distinct **YOUR WORLD'S SIGNATURE SYSTEMS (executable — ROLL these)** block, separate
 from the prose YOUR WORLD'S RULES, so the GM rolls the primitives instead of narrating
 by vibes. `/import` and `/new-game` author 1–3 at world creation.
+
+## An edition is a kit with presets
+
+`kit: dnd35` plays D&D 3.5, `kit: adnd2e` AD&D 2nd Edition. `lib/editions.py` holds the few facts the engine needs per
+edition (lethality, XP table, which rules skill to load) and `WorldKit.edition()` hands them
+out; anything set in `ruleset.json` wins. 5e needs no overrides because it is the engine's
+default, so existing campaigns are untouched.
+
+| Piece | `dnd35` | `adnd2e` |
+|---|---|---|
+| Rules prose (named in the KIT block) | skill `gm-dnd35` | skill `gm-adnd2e` |
+| Arithmetic (persists nothing) | `gm-d35.sh` → `lib/d35.py` | `gm-adnd2e.sh` → `lib/adnd2e.py` |
+| Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: borrows the external `adnd2e_wiki` index named by `GM_ADND2E_WIKI` in `.env` |
+| HP: `lethality: negative-hp`, floor from `hp_floor()`, names from `hp_state()` | 0 disabled, below dying, −10 dead | Death's Door: 0 to −9 dying, −10 dead; enemies die at 0. `"lethality": "gritty"` = dead at 0 |
+| Initiative | high first | low first, re-rolled each round with `gm-combat.sh initiative` |
+| XP | one table | one per class (`xp_by_class`); a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
+| `house_rules` (`notes` are printed in the KIT block) | `power_attack_two_handed` | `natural_20`: none / double / extra |
+
+Reaching −10 prints DEAD but leaves `status: dying`: `kill` stays the only writer of
+`dead`, so the Death Protocol cannot be skipped. Adding an edition means a preset, a skill
+and a calculator; no manager should test for a kit name.
+
+The 2e index is deliberately not copied or rebuilt here: another project owns it. Without it
+`gm-rules.sh` exits 3 and says what is missing; everything else in the kit works.
 
 ## The kit decides which mechanics Skills are legitimate
 

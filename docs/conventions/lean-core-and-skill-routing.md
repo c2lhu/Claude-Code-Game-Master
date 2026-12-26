@@ -14,7 +14,7 @@ verified: { by: cursor-grok-4.6, at: 2026-08-14T18:59:59Z }
 
 # Lean core, skills on demand
 
-`CLAUDE.md` is always in context; the eight `gm-*` Skills are not. The core routes; the
+`CLAUDE.md` is always in context; the ten `gm-*` Skills are not. The core routes; the
 Skills hold the mechanics. The alternative — one large always-on ruleset — spends the
 model's attention on rules that have nothing to do with the current beat, and it is what
 this repo migrated *away* from (the pre-lean `CLAUDE.md` is 1227 lines, in git history).
@@ -39,7 +39,7 @@ exactly that reason.
 - `CLAUDE.md` must be **under 320 lines** and contain `LEAN CORE`
 - it must still contain the load-bearing sections by name (Core Loop, Action Router,
   Movement, Output Format, Search Guide, Auto Memory Policy, Golden Rules, `uv run python`)
-- it must name **all eight** skills, so a skill can't be orphaned by a router edit
+- it must name **all ten** skills, so a skill can't be orphaned by a router edit
 - every skill must exist with matching `name:` frontmatter
 - `gm-craft` must still contain `"Yes, and"` and `"Persist before narrating"` — the one
   content assertion, guarding what the test calls the soul
@@ -47,7 +47,7 @@ exactly that reason.
 Adding a skill without adding it to `ALL_SKILLS` and the router leaves it unroutable and
 untested.
 
-## Three of the eight skills are D&D-only; STEP-0 defers to the KIT block
+## Three of the skills are 5e-only; STEP-0 defers to the KIT block
 
 `gm-combat`, `gm-levelup`, and `gm-spellcasting` encode 5e — hit dice, spell slots, an XP
 table, death saves. Each opens with a **one-line STEP 0**: read the scene-context KIT
@@ -70,7 +70,9 @@ enforcement tier is "tested prompt", one step below "lint rule".
 
 `gm-skills`, `gm-social`, and `gm-conditions` load freely as judgment frameworks, but
 their DC ladders and 5e condition lists apply only when the KIT block says `dnd5e`.
-`gm-dungeon` and `gm-craft` stay kit-agnostic.
+`gm-dungeon` and `gm-craft` stay kit-agnostic. `gm-dnd35` and `gm-adnd2e` are the mirror image:
+one skill holding all of an edition's play rules, valid only for its own kit, which the KIT
+block tells the GM to load.
 
 ## Related
 

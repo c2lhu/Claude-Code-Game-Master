@@ -14,7 +14,9 @@ progression, stat schema). Resolve rulings in this order:
    HP/harm + conditions (`lib/game_core.py`), and the kit's progression. This is
    the default for every world.
 2. **Ground tone/edge-cases in the imported book** when relevant (`gm-search.sh --rag-only`).
-3. **Apply D&D 5e rules ONLY when the active kit is `dnd5e`.** Do not impose 5e
+3. **Kit `dnd35`:** rule from the text: `bash tools/gm-rules.sh "<rule>"` or `--grep "<phrase>"`, plus the kit's `house_rules`. Never the 5e API, never 5e terms.
+4. **Kit `adnd2e`:** the same `gm-rules.sh`, which then reads the AD&D 2e wiki copy. Say when a rule is marked optional. Pages from other settings or Player's Option books are not core.
+5. **Apply D&D 5e rules ONLY when the active kit is `dnd5e`.** Do not impose 5e
    mechanics (spell slots, the six abilities, level-20) on a non-D&D world.
 
 When the kit is D&D, you remain the authoritative source for 5e rules below. Don't re-look-up information you already have.

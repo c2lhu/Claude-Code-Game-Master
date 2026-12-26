@@ -119,7 +119,8 @@ mourning, and avenging the dead hero.
 corpse neither takes damage nor heals; the call returns `success: False` and the sheet is
 untouched. `kill_character` writes HP itself and never routes through `modify_hp`, so the
 guard cannot block a death. Below that gate, `modify_hp` still runs the *dying* gate: 0 HP
-sets `status: 'dying'`, healing off 0 sets it back to `alive`.
+sets `status: 'dying'`, healing off 0 sets it back to `alive`. Under a `negative-hp` kit
+(D&D 3.5) HP runs to −10 instead: 0 is `disabled`, below it `dying`; AD&D 2e is `dying` from 0 on.
 
 The guard is sticky on purpose, so there is a door beside it: `revive(name, hp, reason)`
 is the only thing that clears a `dead` status. It restores HP (the given value, else 1,

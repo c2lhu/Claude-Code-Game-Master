@@ -624,10 +624,20 @@ class SessionManager(EntityManager):
             lines.append("--- KIT ---")
             lines.append(f"kit: {kit.kit()}")
             lines.append(f"name: {kit.name()}")
-            lines.append(f"resolution: {kit.resolution_model()}")
+            lines.append(f"resolution: {kit.edition().get('resolution') or kit.resolution_model()}")
             lines.append(f"progression: {kit.progression_model()}")
             lines.append(f"vitals: {', '.join(vitals) if vitals else '(none)'}")
             lines.append(f"skills: {', '.join(skills) if skills else '(none)'}")
+            rules_skill = kit.edition().get("rules_skill")
+            if rules_skill:
+                lines.append(f"rules: {kit.edition()['label']} — load skill `{rules_skill}` for "
+                             f"combat, magic, checks, conditions and levels; no 5e rules")
+            house = kit.house_rules()
+            for note in house.get("notes") or []:
+                lines.append(f"house rule: {note}")
+            for key, value in house.items():
+                if key != "notes":
+                    lines.append(f"house rule: {key.replace('_', ' ')} = {value}")
 
         # --- PRIMER (play pack: tonight's table, not the gazetteer) ---
         try:

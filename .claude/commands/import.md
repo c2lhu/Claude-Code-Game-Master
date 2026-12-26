@@ -122,7 +122,11 @@ places). Nodes with no edges are a cast list, not a world; a couple of real
 relationships (the villain's faction vs the player's, the caravan vs the hunt)
 pay off in every scene. Do not build a full relationship map.
 
-Kit — `dnd5e` only when the file is a D&D module. Everything else is `custom`.
+Kit — a D&D edition only when the table plays D&D; everything else is `custom`.
+Editions: `dnd5e`, `dnd35`, `adnd2e` (AD&D 2nd). For a D&D module **ask the player which edition to play**
+(one line, with the module's own edition named): it need not be the edition the book
+was written for. House rulings go in `ruleset.json` as
+`"house_rules": {"notes": ["..."], "power_attack_two_handed": 1.5}`.
 D&D-lean resolution (d20, six abilities) is fine as the table's foundation.
 
 ```bash
@@ -130,7 +134,7 @@ CAMPAIGN_DIR=$(bash tools/gm-campaign.sh path)
 [ -f "$CAMPAIGN_DIR/ruleset.json" ] || bash tools/gm-extract.sh draft-ruleset \
   --attributes "str,dex,con,int,wis,cha" \
   --progression-model "milestone" \
-  --kit "custom"
+  --kit "custom"          # or dnd5e / dnd35 / adnd2e
 ```
 
 ```bash

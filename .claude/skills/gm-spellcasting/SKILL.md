@@ -5,7 +5,7 @@ description: D&D-kit spellcasting mechanics — spell slots by level, casting re
 
 # Spellcasting Mechanics (D&D kit)
 
-**STEP 0 — KIT GUARD.** If the scene-context KIT block is not `dnd5e`, close this skill and resolve magic through the world's own system.
+**STEP 0 — KIT GUARD.** If the scene-context KIT block is not `dnd5e`, close this skill (`dnd35` → load `gm-dnd35`, `adnd2e` → load `gm-adnd2e` instead) and resolve magic through the world's own system.
 
 When a player casts a spell: spawn the `spell-caster` agent for details, check slots, resolve.
 

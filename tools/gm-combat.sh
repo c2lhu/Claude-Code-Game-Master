@@ -6,6 +6,7 @@
 #   gm-combat.sh hp "Orc Warrior" -5
 #   gm-combat.sh condition "Orc Warrior" add prone
 #   gm-combat.sh next-turn
+#   gm-combat.sh initiative "Orc Warrior=4" "Ally=9"   # new numbers, order re-sorted
 #   gm-combat.sh header        # render the combat header
 #   gm-combat.sh end           # clear state (award XP/loot via gm-player afterwards)
 #

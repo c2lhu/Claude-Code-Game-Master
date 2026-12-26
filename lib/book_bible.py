@@ -19,6 +19,7 @@ from typing import Any, Dict, List
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from editions import edition
 from overview_seed import seed_overview
 
 _CHAPTER_RE = re.compile(r'^\s*(chapter\s+\w+|part\s+\w+|\d+\.\s)', re.IGNORECASE | re.MULTILINE)
@@ -80,19 +81,21 @@ def draft_ruleset_from_bible(bible: Dict[str, Any], progression_model: str = "mi
 
     progression_model is chosen by the importer / human (default milestone, the
     safest book-native option). Resolution defaults to the universal d20-vs-dc core.
-    `kit` is the machine-readable router: 'dnd5e' unlocks the D&D mechanics skills
-    and the spell-caster agent, and the importer sets it ONLY when the book
-    actually is a D&D module; every other book stays 'custom'.
+    `kit` is the machine-readable router: a D&D edition ('dnd5e', 'dnd35') unlocks
+    that edition's mechanics skills and the spell-caster agent, and the importer sets
+    it ONLY when the table plays D&D; every other book stays 'custom'. An edition
+    brings its six abilities along when no attributes are given.
     """
     progression = {"model": progression_model}
     progression.update(progression_config)
     agents = ["monster-manual", "rules-master", "loot-dropper", "gear-master", "npc-builder"]
-    if kit == "dnd5e":
+    preset = edition(kit)
+    if preset:
         agents.append("spell-caster")
     return {
         "name": bible.get("name", "Imported World"),
         "kit": kit,
-        "stat_schema": {"attributes": list(attributes or []), "vitals": ["hp"]},
+        "stat_schema": {"attributes": list(attributes or preset.get("attributes") or []), "vitals": ["hp"]},
         "progression": progression,
         "resolution": {"model": "d20-vs-dc"},
         "active_agents": agents,
@@ -303,7 +306,7 @@ def main():
 
     p_kit = sub.add_parser("draft-ruleset", help="draft ruleset.json from the bible")
     p_kit.add_argument("campaign_dir")
-    p_kit.add_argument("--kit", default="custom", help="'dnd5e' only when the book IS a D&D module")
+    p_kit.add_argument("--kit", default="custom", help="the D&D edition the table plays (dnd5e, dnd35); anything else is custom")
     p_kit.add_argument("--progression-model", default="milestone",
                        choices=["milestone", "xp-levels", "resource-axis"])
     p_kit.add_argument("--attributes", help="comma-separated stat schema attributes")

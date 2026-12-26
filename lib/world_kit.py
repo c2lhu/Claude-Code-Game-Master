@@ -13,7 +13,7 @@ play-time rules surface (rendered in scene context). campaign-overview's
 ruleset.json shape:
 {
   "name": "Dungeon Crawler Carl",
-  "kit": "custom",
+  "kit": "custom",               # or an edition from editions.py: dnd5e, dnd35
   "stat_schema": { "attributes": ["str","con","dex","int"], "vitals": ["hp"] },
   "progression": { "model": "resource-axis", "resource": "viewers",
                    "tiers": [1000000, 1000000000] },
@@ -21,6 +21,7 @@ ruleset.json shape:
   "active_agents": ["monster-manual", "loot-dropper"],
   "skills": ["might", "guile"],  # optional; absent → []
   "signature_systems": [ { "name": "...", "summary": "...", "rules": "..." } ],
+  "house_rules": { "notes": ["..."], "power_attack_two_handed": 1.5 },  # optional
   "rules_doc": "rules.md"        # optional: campaign-scoped rules prose, loaded on demand
 }
 """
@@ -33,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from json_ops import JsonOperations
 from campaign_manager import CampaignManager
+from editions import edition
 from game_core import make_progression, opposed_check, resolve_check
 
 
@@ -69,7 +71,8 @@ class WorldKit:
         return self.ruleset.get("name", "Generic Adventure")
 
     def kit(self) -> str:
-        """Kit identity: 'dnd5e' unlocks the D&D mechanics skills + dnd5eapi.
+        """Kit identity: 'dnd5e' unlocks the D&D mechanics skills + dnd5eapi,
+        'dnd35' the D&D 3.5 skill, calculator and SRD lookup (see editions.py).
 
         Anything else (default 'custom') runs the generic core + this ruleset.
         Legacy rulesets without the field are 'custom' — the safe reading, since
@@ -161,14 +164,33 @@ class WorldKit:
         """The kit's lethality model for `game_core.classify_harm`.
 
         `{"model": "death-saves" | "gritty" | "none", "massive_damage_at": int?}`.
-        Absent → death-saves (the 5e default), so existing campaigns are
-        unchanged. A grim world sets `gritty` (0 HP is death) or lowers
+        Absent → the edition's model, else death-saves (the 5e default), so
+        existing campaigns are unchanged. A grim world sets `gritty` (0 HP is death) or lowers
         `massive_damage_at` to make single blows lethal sooner.
         """
         raw = self.ruleset.get("lethality")
         if isinstance(raw, str):
             return {"model": raw}
-        return raw if isinstance(raw, dict) else {"model": "death-saves"}
+        if isinstance(raw, dict):
+            return raw
+        return dict(self.edition().get("lethality") or {"model": "death-saves"})
+
+    def edition(self) -> Dict[str, Any]:
+        """The D&D edition preset behind this kit, or {} for a bespoke world."""
+        return edition(self.kit())
+
+    def hp_floor(self) -> int:
+        """Lowest HP this world tracks: 0, or the death line under negative-hp."""
+        lethality = self.lethality()
+        return lethality.get("dead_at", -10) if lethality.get("model") == "negative-hp" else 0
+
+    def house_rules(self) -> Dict[str, Any]:
+        """Table rulings that change the printed rules: free-text `notes` plus
+        named values a calculator reads (d35: `power_attack_two_handed`)."""
+        raw = self.ruleset.get("house_rules")
+        if isinstance(raw, list):
+            return {"notes": [str(n) for n in raw]}
+        return raw if isinstance(raw, dict) else {}
 
     def systems(self) -> List[Dict[str, Any]]:
         """Executable signature-system primitives instantiated by this kit.

@@ -132,6 +132,10 @@ def save_character(character_data):
     hp, hp_warning = resolve_hp(character_data, stats, is_dnd5e)
     warnings = [hp_warning] if hp_warning else []
 
+    first_level_up = (kit.edition().get('xp_thresholds') or [300])[0]
+    if kit.edition().get('xp_by_class'):
+        from adnd2e import xp_thresholds
+        first_level_up = (xp_thresholds(character_data.get('class')) or [0])[0]
     # Build complete character object
     character = {
         "id": char_id,
@@ -153,7 +157,7 @@ def save_character(character_data):
         "traits": character_data.get('traits', ''),
         "notes": character_data.get('notes', []),
         "gold": character_data.get('gold', 0),
-        "xp": character_data.get('xp', {"current": 0, "next_level": 300}),
+        "xp": character_data.get('xp', {"current": 0, "next_level": first_level_up}),
         # Canonical look-of-the-character for consistent image generation.
         "visual_appearance": va_mod.normalize(character_data.get('visual_appearance'))
     }
@@ -169,6 +173,11 @@ def save_character(character_data):
     for vital in kit.vitals():
         if vital != 'hp' and vital in character_data:
             character[vital] = character_data[vital]
+
+    # Numbers only this edition's sheet has (3.5: base attack, touch AC, ...).
+    for field in kit.edition().get('sheet_fields', []):
+        if field in character_data:
+            character[field] = character_data[field]
 
     # Get the active campaign directory
     campaign_mgr = CampaignManager()

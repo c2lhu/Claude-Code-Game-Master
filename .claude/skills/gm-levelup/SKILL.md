@@ -5,7 +5,7 @@ description: D&D-kit leveling — XP thresholds, the level-up ceremony, hit dice
 
 # Level Up (D&D kit)
 
-**STEP 0 — KIT GUARD.** If the scene-context KIT block is not `dnd5e`, close this skill and advance through the kit's progression model.
+**STEP 0 — KIT GUARD.** If the scene-context KIT block is not `dnd5e`, close this skill (`dnd35` → load `gm-dnd35`, `adnd2e` → load `gm-adnd2e` instead) and advance through the kit's progression model.
 
 Trigger: when `gm-player.sh xp` outputs **LEVEL_UP**. Note: thresholds are kit-driven (`player_manager._xp_thresholds`); non-D&D kits do not use this 5e table.
 

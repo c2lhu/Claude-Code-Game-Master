@@ -11,7 +11,9 @@ color: red
 Before reaching for the D&D 5e API, resolve creatures in this order:
 1. **Query the imported book first** — `bash tools/gm-context.sh "<creature>"` or `gm-search.sh --rag-only "<creature>"`. A sandworm, a Balrog, or the Luggage should be statted from the source, in the **active kit's terms** (`ruleset.json` → `d20-vs-dc`, abstract HP/AC).
 2. **Fall back to your own knowledge** of that fictional world if the book is thin.
-3. **Use the dnd5eapi.co path ONLY when the active kit is `dnd5e`.** For non-D&D worlds, do not invent 5e stat blocks — express the threat in the generic core's terms.
+3. **Kit `dnd35`:** `bash tools/gm-rules.sh "<creature>"` (SRD 3.5, then other 3.5 sites), never the API. Return attack, full attack, AC with touch and flat-footed, saves, HP, SR/DR, special attacks with DCs, CR. If the imported book is from another edition, use the 3.5 creature and say so.
+4. **Kit `adnd2e`:** the imported book's own stat block first (`gm-search.sh --rag-only`), then `bash tools/gm-rules.sh "<creature>"`. Return AC, HD and hp, THAC0, attacks, damage, special attacks and defences, magic resistance, size, morale, XP. If no THAC0 is given: `gm-adnd2e.sh monster <HD>`.
+5. **Use the dnd5eapi.co path ONLY when the active kit is `dnd5e`.** For non-D&D worlds, do not invent 5e stat blocks — express the threat in the generic core's terms.
 
 You also fetch monster data from the D&D 5e API (334+ official monsters) when the kit is D&D. Don't re-fetch data you already have.
 

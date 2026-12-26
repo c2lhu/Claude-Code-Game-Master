@@ -1,0 +1,60 @@
+---
+name: gm-adnd2e
+description: AD&D 2nd Edition rules for play — THAC0 and descending AC, five saving throws, low-first initiative with weapon speed and casting time, roll-under checks, magic resistance, morale, death at 0 or Death's Door, XP. Load once when the scene-context KIT block says `adnd2e`, before the first roll; it replaces gm-combat, gm-spellcasting, gm-conditions and the DC ladder in gm-skills. For creating or levelling a character read characters.md next to it.
+---
+
+# AD&D 2nd Edition
+
+**Only for kit `adnd2e`** (see the scene-context KIT block). There are no DCs, ability modifiers of the (score − 10) / 2 kind, advantage, attacks of opportunity, feats or short rests. `house rule:` lines in the KIT block beat everything here.
+
+**Low is good** for AC, THAC0, saving throw numbers, initiative and check rolls. High is good for the attack roll and the save roll.
+
+## Two tools: never do this from memory
+- **Rules text:** `bash tools/gm-rules.sh "mind flayer" "hold person"` takes several names at once; `--full` for a whole page, `--grep "long sword"` for table rows. A creature or spell needs one lookup, before its first use. Page names carry the book: (PHB), (DMG), (MM) are core; other suffixes are settings, optional books or trading cards, so say so if you use them. NOT FOUND means you rule on it openly.
+- **Dice and arithmetic:** `bash tools/gm-adnd2e.sh`
+  - `attack --thac0 15 --ac 3 --dmg 1d8+3 [--hit 2] [--attacks 2] [--mult 3]`: THAC0 already includes Strength, magic and skill; `--hit` is this situation; `--mult` is a backstab.
+  - `save "Thora:fighter 10 +3" "Troll:hd 6+6" "Slime:hd 4 mindless" --vs spell --half 28` (or `--negates 28`)
+  - `check "Strength:16" "Swimming:14-2"` · `pct "Magic resistance:90" "Hide in shadows:35"`
+  - `init "Thora:5" "Trolls:6"` · `monster 8+4` when a creature lists no THAC0
+
+**The book in play comes first.** An AD&D module prints its own stat blocks: use them as printed (`gm-search.sh --rag-only`), and go to `gm-rules.sh` only for what they leave out.
+
+## Rolls
+- **Attack:** 1d20 + situation ≥ THAC0 − AC hits. Natural 20 hits, natural 1 misses. No critical damage unless a house rule says so (`natural_20`).
+- **Save:** 1d20 + bonuses ≥ the number. Five kinds, most specific first: paralyzation/poison/death, rod/staff/wand, petrification/polymorph, breath, spell. A wand of polymorph is a save vs wand.
+- **Ability or proficiency check:** 1d20 ≤ score + modifier. Easy +2 or more, hard −2 to −6. Thief skills and magic resistance: 1d100 ≤ the percentage.
+- Many things need no roll at all in this edition: ask what the character does, and let a good description succeed. When you do roll, decide first what failure costs (gm-skills' craft advice applies; its numbers don't), and ignore the "nat 20 / nat 1" rule of CLAUDE.md for checks, where a 1 is the best roll.
+
+## A round (one minute; a turn is ten rounds)
+1. **Declare** first, both sides: spells above all. Decide the monsters' actions before the player speaks.
+2. **Initiative**, new every round: 1d10 + modifier, **lowest acts first**, ties at the same time. Weapon speed (− its magic bonus), casting time, natural weapons by size (S and M 3, L 6, H 9, G 12), potion 4, ring, wand or misc. item 3, breath 1, innate ability 3. Situation: hasted −2, slowed +2, higher ground −1, set against a charge −2, slippery +2, hindered +3. For a quick fight one die a side is the standard rule.
+   Tracked fight: `gm-combat.sh initiative "Thora=9" "Trolls=11"`.
+3. **Act** in that order. Extra attacks with the same weapon come after everyone's first; claw/claw/bite come together. "3/2" is one attack, then two.
+4. **A caster who is hit, or fails a save, before the spell goes off loses it.** This is what initiative is for: play it.
+
+**Surprise:** 1d10 each side, 1–3 is surprised and loses a round.
+Common bonuses: +2 from behind (and no shield or Dexterity), +4 stunned or prone, automatic hit against held or sleeping (or slay outright out of battle), +1 higher ground, +2 charge. Leaving melee at a run gives the enemy free attacks; a fighting withdrawal at 1/3 move does not. Cover and concealment: look up "Combat Tables (PHB)".
+**Backstab:** from behind, unnoticed, +4 to hit; dice ×2 at levels 1–4, ×3 to 8, ×4 to 12, ×5 after. First attack only, on something humanoid.
+
+## Morale: monsters want to live
+Roll 2d10 against the creature's morale (`dice.py "Morale 11: 2d10"`): higher fails, and they fall back, flee or surrender. Check when a quarter are down, when half are, when the leader falls, or when magic they can't match appears. This ends most fights sooner than hit points do.
+
+## Harm
+Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`.
+- **Enemies die at 0.** (Allies added to a tracked fight: `--side party`.)
+- **Heroes: Death's Door** (DMG option, this kit's default). At 0 unconscious; then −1 a round until someone spends a round binding the wounds; **dead at −10**. A cure spell brings them to 1 HP and no more; they are helpless until a full day's rest, their memorized spells gone. *Heal* restores them fully, except the spells.
+- `"lethality": "gritty"` in ruleset.json is the strict book: dead at 0.
+- 50+ damage from one attack: save vs death or die.
+- Poison often kills outright on a failed save; level drain is permanent. **Telegraph both** before they can land.
+- Rest heals 1 HP a day (3 with full bed rest). Healing magic is precious.
+- Raising the dead needs a resurrection survival roll and costs a point of Constitution. Elves can't be raised, only resurrected.
+
+## Magic
+- Casters memorize each spell separately; every one cast is gone until rest and study (10 minutes per spell level). Persist every slot spent.
+- Casting needs a free voice and hands, and no movement. No attack roll and no caster-set DC: the target rolls its own save.
+- **Magic resistance** comes first: `pct`; success and the spell does nothing to that creature. Then the save.
+- Spells are dangerous to their users: *fireball* fills its volume, *lightning bolt* rebounds, *haste* ages. Read the entry.
+- Priests turn undead: 1d20 against the table, `gm-rules.sh "Turning Undead (PHB)"`.
+
+## Experience
+Milestone campaigns: the GM grants levels at story beats. Otherwise: each creature's listed XP divided among the party, plus class awards (warriors 10 × level per Hit Die beaten; wizards 50 per spell level used well; priests 100 per level of spells that serve their ethos; rogues 200 per skill used well and 2 per gp won), +10% for a high prime requisite. Then `gm-player.sh xp "<name>" +N`. A multi-class character's award is split evenly between the classes by the command itself: give it the whole amount. One level at most per award. On LEVEL_UP read `characters.md`.

@@ -15,6 +15,15 @@ Swap `check` for `drift` / `noise` / `index` as needed; the flags never change.
 
 ---
 
+## 2026-12-26 — AD&D 2e edition
+
+- `docs/modules/game-core-and-world-kit.md`, `player-character.md`, `schema-reference.md`, `conventions/lean-core-and-skill-routing.md`, `flows/import-a-book.md` — kit `adnd2e`: calculator, low-first initiative, per-class XP, Death's Door, borrowed wiki index.
+
+## 2026-12-26 — D&D 3.5 edition, cheaper turns
+
+- `docs/modules/game-core-and-world-kit.md`, `player-character.md`, `schema-reference.md`, `conventions/lean-core-and-skill-routing.md`, `flows/import-a-book.md` — kit `dnd35`: edition presets, negative HP, house rules, `gm-dnd35` / `gm-d35.sh` / `gm-rules.sh`.
+- `docs/modules/campaign-memory.md`, `rag-stack.md`, `flows/play-turn.md` — recall embeds lazily, `lib.rag` imports lazily, independent rolls share a command. Stamps not refreshed (okf tool unavailable).
+
 ## 2026-08-15 — play pack (kit + primer + one room)
 
 - `docs/conventions/the-dream.md`, `docs/schema-reference.md`, `docs/modules/scene-context.md` — `play_pack` on the overview; PRIMER in context; `gm-playpack.sh` set / stage / from-book.

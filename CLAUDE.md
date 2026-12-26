@@ -25,6 +25,11 @@ Heavy mechanics + craft live in on-demand Skills (`.claude/skills/gm-*`).
 Every interaction: **CONTEXT → DECIDE → EXECUTE → PERSIST → NARRATE.**
 **Persist ALL state changes BEFORE narrating.** (Advisory hooks audit this; the original rule still stands.)
 
+**Keep the turn quick — the player is waiting.** Aim for two tool calls: one Bash call
+for the rolls, one for every persist command of the beat. Skip neither rolls nor persists
+to get there. Write stored notes as one short English sentence each, and don't re-read
+state a tool just printed.
+
 ## Stakes & Death (this is a loseable game)
 The PC CAN die. This is not a guaranteed power-fantasy. Fail-forward does NOT mean immortal — it means failure changes the situation, and sometimes the change is death.
 - **Some plot armor is fine, lethal stakes are mandatory.** Never kill on one unlucky roll in a trivial moment. DO let death land from: reckless play against over-leveled threats, ignored warnings, or a string of bad outcomes that has visibly tightened.
@@ -57,6 +62,10 @@ SWAP (make the chosen character the active PC):
 | LEVEL_UP / milestone | Progression (kit's model) | `gm-levelup` |
 | Narrate / voice an NPC | Narration craft | `gm-craft` |
 
+**Other D&D editions:** kit `dnd35` → load `gm-dnd35`; kit `adnd2e` → load `gm-adnd2e`.
+Once; it replaces the combat, spellcasting, conditions and level-up skills above. Rules
+text comes from `bash tools/gm-rules.sh`, dice and arithmetic from `gm-d35.sh` / `gm-adnd2e.sh`.
+
 If a skill fails to load, fall back to the matching section in the archived full
 ruleset (`docs/` / git history). The RULES SYSTEM is the active World Kit's skill —
 a Dune import ships its own combat/progression, not 5e. Resolution + harm +
@@ -82,7 +91,9 @@ outcome is genuinely certain (trivial, or literally impossible).
 - Show the math in narration: `🎲 STR check: 14 + 3 = 17 vs DC 15 — ✓`.
 
 `uv run python lib/dice.py "[notation]"` — `1d20+5`, `2d20kh1+3` (advantage),
-`2d20kl1` (disadvantage), `3d6`. One roll per command. Never inline dice.
+`2d20kl1` (disadvantage), `3d6`. Never inline dice. Rolls whose DC is already set go in
+ONE command, labelled: `lib/dice.py "Stealth DC 15: 1d20+7" "Guard notices: 1d20+2"`.
+A roll that depends on an earlier result waits for that result.
 **Player-rolls mode:** scene context reports it. When ON, the player CHOOSES the
 roll; you still run the dice. Stop at the decision point and present it as a menu:
   1. Roll a <Stat> check with <+X stat / +Y other> bonuses. Target of <Z> or higher.

@@ -5,7 +5,7 @@ description: Status conditions and exhaustion reference (blinded, charmed, frigh
 
 # Conditions
 
-The condition list below is 5e — apply it only when the scene-context KIT block says `dnd5e`.
+The condition list below is 5e — apply it only when the scene-context KIT block says `dnd5e`. For `dnd35` the numbers are in `gm-dnd35`, for `adnd2e` in `gm-adnd2e`.
 
 | Condition | Effect |
 |-----------|--------|

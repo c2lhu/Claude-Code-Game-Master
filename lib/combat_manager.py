@@ -18,13 +18,15 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager
-from game_core import apply_harm, heal, add_condition, remove_condition
+from game_core import apply_harm, heal, hp_state, add_condition, remove_condition
+from world_kit import WorldKit
 
 
 class CombatManager(EntityManager):
     def __init__(self, world_state_dir: str = None):
         super().__init__(world_state_dir)
         self.combat_file = "combat_state.json"
+        self.kit = WorldKit(world_state_dir)
 
     def _load(self) -> Dict[str, Any]:
         return self.json_ops.load_json(self.combat_file) or {}
@@ -50,9 +52,36 @@ class CombatManager(EntityManager):
             'ac': int(ac), 'conditions': [], 'initiative': int(initiative), 'side': side,
         }
         data.setdefault('combatants', []).append(combatant)
-        data['combatants'].sort(key=lambda c: c.get('initiative', 0), reverse=True)
+        self._sort(data)
         self._save(data)
         return combatant
+
+    def _fate(self, c) -> tuple:
+        """(lethality, lowest tracked HP) for one combatant. Some editions let the
+        heroes linger below 0 while their enemies simply die."""
+        lethality = self.kit.lethality()
+        if c.get('side', 'enemy') == 'enemy' and lethality.get('enemies_die_at_zero'):
+            return {'model': 'gritty'}, 0
+        return lethality, self.kit.hp_floor()
+
+    def _low_first(self) -> bool:
+        return self.kit.edition().get('initiative') == 'low'
+
+    def _sort(self, data):
+        data['combatants'].sort(key=lambda c: c.get('initiative', 0), reverse=not self._low_first())
+
+    def set_initiative(self, values: Dict[str, int]) -> Optional[Dict[str, Any]]:
+        """New initiative numbers (a round's re-roll); the first in order acts next."""
+        data = self._load()
+        found = {name: self._find(data, name) for name in values}
+        if not values or None in found.values():
+            return None
+        for name, c in found.items():
+            c['initiative'] = int(values[name])
+        self._sort(data)
+        data['turn_index'] = 0
+        self._save(data)
+        return data
 
     def _find(self, data, name):
         for c in data.get('combatants', []):
@@ -66,7 +95,7 @@ class CombatManager(EntityManager):
         if c is None:
             return None
         if delta < 0:
-            c['hp_current'] = apply_harm(c['hp_current'], -delta)
+            c['hp_current'] = apply_harm(c['hp_current'], -delta, self._fate(c)[1])
         else:
             c['hp_current'] = heal(c['hp_current'], c['hp_max'], delta)
         self._save(data)
@@ -107,12 +136,16 @@ class CombatManager(EntityManager):
         data = self._load()
         if not data.get('combatants'):
             return "(no active combat)"
-        lines = [f"⚔ COMBAT — Round {data.get('round', 1)}"]
+        lines = [f"⚔ COMBAT — Round {data.get('round', 1)}"
+                 + (" (lowest initiative first; re-roll each round)" if self._low_first() else "")]
         for i, c in enumerate(data['combatants']):
             marker = '>' if i == data.get('turn_index', 0) else ' '
-            dead = ' 💀' if c.get('hp_current', 1) <= 0 else ''
+            # Only a negative-hp kit has states between standing and dead.
+            lethality, floor = self._fate(c)
+            down = {'ok': '', 'disabled': ' [disabled]', 'dead': ' 💀',
+                    'dying': ' [dying]' if floor < 0 else ' 💀'}[hp_state(c.get('hp_current', 1), lethality)]
             cond = f" [{', '.join(c['conditions'])}]" if c.get('conditions') else ""
-            lines.append(f"{marker} {c['name']}: {c['hp_current']}/{c['hp_max']} HP, AC {c['ac']}{cond}{dead}")
+            lines.append(f"{marker} {c['name']}: {c['hp_current']}/{c['hp_max']} HP, AC {c['ac']}{cond}{down}")
         return "\n".join(lines)
 
 
@@ -126,6 +159,8 @@ def main():
     sub.add_parser('start')
     p = sub.add_parser('add-enemy'); p.add_argument('name'); p.add_argument('hp', type=int)
     p.add_argument('--ac', type=int, default=10); p.add_argument('--init', type=int, default=0)
+    p.add_argument('--side', choices=['enemy', 'party'], default='enemy')
+    p = sub.add_parser('initiative', help='set new numbers: "Orc=4" "Thora=9"'); p.add_argument('values', nargs='+')
     p = sub.add_parser('hp'); p.add_argument('name'); p.add_argument('delta', type=int)
     p = sub.add_parser('condition'); p.add_argument('name'); p.add_argument('op', choices=['add', 'remove']); p.add_argument('condition')
     sub.add_parser('next-turn')
@@ -143,7 +178,12 @@ def main():
     if args.action == 'start':
         out = m.start()
     elif args.action == 'add-enemy':
-        out = m.add_combatant(args.name, args.hp, ac=args.ac, initiative=args.init)
+        out = m.add_combatant(args.name, args.hp, ac=args.ac, initiative=args.init, side=args.side)
+    elif args.action == 'initiative':
+        try:
+            out = m.set_initiative({n.strip(): int(v) for n, _, v in (x.rpartition('=') for x in args.values)})
+        except ValueError:
+            sys.exit(emit_error('write initiative as "Name=4"', json_mode=json_mode))
     elif args.action == 'hp':
         out = m.modify_hp(args.name, args.delta)
     elif args.action == 'condition':

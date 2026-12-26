@@ -136,9 +136,28 @@ def opposed_check(modifier_a: int = 0, modifier_b: int = 0,
 
 # ---------------------------------------------------------------- harm / conditions
 
-def apply_harm(current_hp: int, amount: int) -> int:
-    """Reduce HP by amount, floored at 0."""
-    return max(0, current_hp - max(0, amount))
+def apply_harm(current_hp: int, amount: int, floor: int = 0) -> int:
+    """Reduce HP by amount, floored at 0 (or at the kit's `WorldKit.hp_floor()`)."""
+    return max(floor, current_hp - max(0, amount))
+
+
+def hp_state(hp: int, lethality: Dict[str, Any] = None) -> str:
+    """What an HP value means: 'ok' | 'disabled' | 'dying' | 'dead'.
+
+    Every model but `negative-hp` stops at 0: the dying gate, or death if `gritty`.
+    Under `negative-hp` below 0 is dying and `dead_at` dead; 0 itself is disabled
+    (D&D 3.5) or whatever `at_zero` says (AD&D 2e: dying).
+    """
+    lethality = lethality or {}
+    if lethality.get("model") == "negative-hp":
+        if hp <= lethality.get("dead_at", -10):
+            return "dead"
+        if hp < 0:
+            return "dying"
+        return lethality.get("at_zero", "disabled") if hp == 0 else "ok"
+    if hp > 0:
+        return "ok"
+    return "dead" if lethality.get("model") == "gritty" else "dying"
 
 
 def classify_harm(current_hp: int, max_hp: int, amount: int,
@@ -151,7 +170,8 @@ def classify_harm(current_hp: int, max_hp: int, amount: int,
     lower ``massive_damage_at`` kills outright. A grittier kit sets model
     ``'gritty'`` — 0 HP is *dead*, no saves — and any kit can lower
     ``massive_damage_at`` to make single hits lethal sooner. Model ``'none'``
-    never instant-kills (pure damage floor).
+    never instant-kills (pure damage floor). Model ``'negative-hp'`` counts below
+    zero and answers with `hp_state` (which adds the outcome ``'disabled'``).
 
     This is a pure calculator; persistence + the death-save ceremony are the
     caller's (gm-combat / the Death Protocol) job.
@@ -159,6 +179,9 @@ def classify_harm(current_hp: int, max_hp: int, amount: int,
     lethality = lethality or {}
     model = lethality.get("model", "death-saves")
     amount = max(0, amount)
+    if model == "negative-hp":
+        new_hp = apply_harm(current_hp, amount, lethality.get("dead_at", -10))
+        return {"new_hp": new_hp, "outcome": hp_state(new_hp, lethality)}
     new_hp = max(0, current_hp - amount)
     overkill = max(0, amount - current_hp)  # damage dealt past 0
     threshold = lethality.get("massive_damage_at", max_hp)
