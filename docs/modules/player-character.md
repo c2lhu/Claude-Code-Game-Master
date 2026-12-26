@@ -82,6 +82,10 @@ that). Companions usually join with a level and no XP, so their first award star
 the least their level needs, or beside the hero at the same level. Bespoke kits award the
 hero alone.
 
+Code can raise a companion's level number but not choose their hit points, feats or spells,
+so the sheet is marked `level_up_pending`: every later award and the status bar repeat it
+until `gm-npc.sh sheet "<name>" '<json>'` writes the rest (`gm-player.sh sheet` for the hero).
+
 `_xp_thresholds` asks the kit's built `progression` object — not `ruleset.json` — and uses
 its thresholds **only when the model is `xp-levels` (or its `level` alias) and thresholds
 are present**. Anything else — milestone kits, resource-axis kits, an `xp-levels` kit that

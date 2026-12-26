@@ -5,6 +5,7 @@ Handles NPC creation, updates, and tagging operations
 """
 
 import copy
+import json
 import sys
 from typing import Dict, List, Optional, Any
 from pathlib import Path
@@ -610,6 +611,22 @@ class NPCManager(EntityManager):
             return True
         return False
 
+    def patch_npc_sheet(self, name: str, patch: Dict[str, Any]) -> bool:
+        """Several fields of a companion's sheet in one write (a level-up)."""
+        from character_schema import patch_sheet
+        npcs, name = self._load_party_member(name)
+        if npcs is None:
+            return False
+        try:
+            changed = patch_sheet(npcs[name].setdefault('character_sheet', {}), patch)
+        except ValueError as e:
+            print(f"[ERROR] {e}")
+            return False
+        if self._save_entities(self.npcs_file, npcs):
+            print(f"[SUCCESS] {name}: {', '.join(changed)} written")
+            return True
+        return False
+
     def set_npc_stat(self, name: str, field: str, value: Any) -> bool:
         """
         Set a character sheet field for a party member NPC.
@@ -1015,6 +1032,10 @@ def main():
     xp_parser.add_argument('name', help='NPC name')
     xp_parser.add_argument('amount', help='XP change (+100)')
 
+    sheet_parser = subparsers.add_parser('sheet', help='Change several sheet fields at once (level-up)')
+    sheet_parser.add_argument('name', help='NPC name')
+    sheet_parser.add_argument('patch', help='JSON object')
+
     set_parser = subparsers.add_parser('set', help='Set character sheet field')
     set_parser.add_argument('name', help='NPC name')
     set_parser.add_argument('field', help='Field (ac, level, class, race, attack, damage, hp_max)')
@@ -1123,7 +1144,6 @@ def main():
     elif args.action == 'tags':
         tags = manager.get_tags(args.name)
         if tags:
-            import json
             print(json.dumps(tags, indent=2))
         else:
             sys.exit(1)
@@ -1132,14 +1152,12 @@ def main():
         voice = manager.get_voice(args.name)
         if voice is None:
             sys.exit(1)
-        import json
         print(json.dumps(voice, indent=2))
 
     elif args.action == 'inner-life':
         il = manager.get_inner_life(args.name)
         if il is None:
             sys.exit(1)
-        import json
         print(json.dumps(il, indent=2))
 
     elif args.action == 'set-inner':
@@ -1171,7 +1189,6 @@ def main():
         va = manager.get_visual_appearance(args.name)
         if va is None:
             sys.exit(1)
-        import json
         if json_mode:
             print(json.dumps(va))
         else:
@@ -1186,7 +1203,6 @@ def main():
 
     elif args.action == 'list':
         npcs = manager.list_npcs(args.attitude, args.location, args.quest)
-        import json
         print(json.dumps(npcs, indent=2))
 
     elif args.action == 'promote':
@@ -1210,6 +1226,15 @@ def main():
         else:
             amount = int(amount_str)
         if not manager.update_npc_hp(args.name, amount):
+            sys.exit(1)
+
+    elif args.action == 'sheet':
+        try:
+            fields = json.loads(args.patch)
+        except ValueError as e:
+            print(f"[ERROR] Not valid JSON: {e}")
+            sys.exit(1)
+        if not manager.patch_npc_sheet(args.name, fields):
             sys.exit(1)
 
     elif args.action == 'xp':

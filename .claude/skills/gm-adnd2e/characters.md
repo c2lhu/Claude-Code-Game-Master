@@ -37,4 +37,5 @@ Keep the person, not the arithmetic: abilities, race, concept and gear. Feats an
 3. New slots: weapon every 3 levels (warrior), 4 (priest, rogue), 6 (wizard); nonweapon every 3 levels (rogue every 4).
 4. Thieves add 30 points, 15 at most in one skill. Casters: "Wizard Tables (PHB)" or "Priest Tables (PHB)" for spells per day; a wizard must find new spells and roll to learn them.
 5. Check the race's level limit. At 9th (10th for a thief) followers and a stronghold come within reach: offer the story, not just the number.
-6. Persist it all, with the new THAC0 of each weapon, then narrate.
+6. Write it all in one command, with the new THAC0 of each weapon: `gm-player.sh sheet '{"hp_max":31,"thac0":16,"saves":{...},"+features":["Memorized: ..."]}'`. Then narrate.
+7. **Companions too:** the XP command raises only their level number. Do the same for each and write `gm-npc.sh sheet "<name>" '{...}'`. The status bar shows *level up!* until you do.

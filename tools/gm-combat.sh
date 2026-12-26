@@ -8,6 +8,7 @@
 #   gm-combat.sh hp "Orc Warrior" -5
 #   gm-combat.sh condition "Orc Warrior" add prone
 #   gm-combat.sh next-turn     # skips the fallen and the fled
+#   gm-combat.sh turn "Mira"    # straight to her turn (new round if it had passed)
 #   gm-combat.sh next-round    # everyone acted: top of the next round
 #   gm-combat.sh leave "Orc 2" "Orc 3"   # fled or surrendered
 #   gm-combat.sh initiative "Orc Warrior=4" "Ally=9"   # new numbers, order re-sorted

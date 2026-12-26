@@ -15,6 +15,10 @@ Swap `check` for `drift` / `noise` / `index` as needed; the flags never change.
 
 ---
 
+## 2026-12-26 — level-ups in one write, clean ends of fights
+
+- `docs/modules/player-character.md`, `game-core-and-world-kit.md` — `sheet` patches, `level_up_pending`, effects that end with the fight.
+
 ## 2026-12-26 — party XP, replacing wrong notes
 
 - `docs/modules/player-character.md` — `gm-player.sh xp` shares an award with the party in D&D kits.

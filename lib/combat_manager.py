@@ -11,6 +11,7 @@ never calls `start` still works; this is for fights worth tracking.
 Harm/conditions go through the generic game_core (no 5e assumptions).
 """
 
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -145,9 +146,47 @@ class CombatManager(EntityManager):
         data = self._load()
         if data.get('combatants'):
             data['round'] = data.get('round', 1) + 1
-            data['turn_index'] = next((i for i, c in enumerate(data['combatants']) if self._acts(c)), 0)
+            sheets = self._sheets()
+            data['turn_index'] = next((i for i, c in enumerate(data['combatants'])
+                                       if self._acts(self._with_sheet_hp(c, sheets))), 0)
             self._save(data)
         return data
+
+    def turn_of(self, name: str) -> Optional[Dict[str, Any]]:
+        """Straight to someone's turn; a new round begins if theirs had passed."""
+        data = self._load()
+        c = self._find(data, name)
+        if c is None:
+            return None
+        at = data['combatants'].index(c)
+        if at <= data.get('turn_index', 0):
+            data['round'] = data.get('round', 1) + 1
+        data['turn_index'] = at
+        self._save(data)
+        return data
+
+    def _recover(self) -> List[str]:
+        """End the effects this edition ties to the fight, on every hero's sheet."""
+        patterns = self.kit.edition().get('ends_with_fight') or []
+        ended: List[str] = []
+
+        def clean(sheet) -> bool:
+            conditions = sheet.get('conditions') or []
+            gone = [x for x in conditions if any(re.search(p, str(x).strip(), re.I) for p in patterns)]
+            if gone:
+                sheet['conditions'] = [x for x in conditions if x not in gone]
+                ended.extend(str(x) for x in gone)
+            return bool(gone)
+
+        if patterns:
+            pc = self.json_ops.load_json("character.json") or {}
+            if clean(pc):
+                self.json_ops.save_json("character.json", pc)
+            npcs = self.json_ops.load_json("npcs.json") or {}
+            if any([clean(n['character_sheet']) for n in npcs.values() if isinstance(n, dict)
+                    and n.get('is_party_member') and isinstance(n.get('character_sheet'), dict)]):
+                self.json_ops.save_json("npcs.json", npcs)
+        return ended
 
     def _sheets(self) -> Dict[str, Dict[str, Any]]:
         """Sheets of the heroes by lowercase name, for their AC as it is now."""
@@ -160,12 +199,26 @@ class CombatManager(EntityManager):
                 out[name.lower()] = npc.get('character_sheet') or {}
         return out
 
+    @staticmethod
+    def _sheet(c, sheets) -> Dict[str, Any]:
+        """The sheet behind a hero in the order: same name, or the same first name."""
+        if c.get('side') != 'party':
+            return {}
+        name = c['name'].lower()
+        return sheets.get(name) or next((s for n, s in sheets.items() if n.split()[0] == name.split()[0]), {})
+
+    def _with_sheet_hp(self, c, sheets) -> Dict[str, Any]:
+        """A hero's hit points live on the sheet; the tracker's copy would go stale."""
+        hp = self._sheet(c, sheets).get('hp')
+        if not isinstance(hp, dict) or not isinstance(hp.get('current'), int):
+            return c
+        return {**c, 'hp_current': hp['current'], 'hp_max': hp.get('max', c['hp_max'])}
+
     def _ac(self, c, sheets) -> str:
         """The tracker's AC for an enemy, the sheet's with its effects for a hero."""
         base, conditions = c['ac'], c.get('conditions') or []
         if c.get('side') == 'party':
-            name = c['name'].lower()
-            sheet = sheets.get(name) or next((s for n, s in sheets.items() if n.split()[0] == name.split()[0]), {})
+            sheet = self._sheet(c, sheets)
             if isinstance(sheet.get('ac'), int):
                 base = sheet['ac']
             conditions = conditions + list(sheet.get('conditions') or [])
@@ -176,11 +229,12 @@ class CombatManager(EntityManager):
         n = len(data.get('combatants', []))
         if n == 0:
             return data
+        sheets = self._sheets()
         for _ in range(n):              # past the fallen and the fled
             data['turn_index'] = (data.get('turn_index', 0) + 1) % n
             if data['turn_index'] == 0:
                 data['round'] = data.get('round', 1) + 1
-            if self._acts(data['combatants'][data['turn_index']]):
+            if self._acts(self._with_sheet_hp(data['combatants'][data['turn_index']], sheets)):
                 break
         self._save(data)
         return data
@@ -194,6 +248,7 @@ class CombatManager(EntityManager):
             'defeated': [c['name'] for c in data.get('combatants', []) if c.get('hp_current', 1) <= 0],
         }
         self._save({})  # clear — combat is over
+        summary['recovered'] = self._recover()
         return summary
 
     def header(self, full: bool = False) -> str:
@@ -206,6 +261,7 @@ class CombatManager(EntityManager):
                  + (" (lowest initiative first; re-roll each round)" if self._low_first() else "")]
         shown, fallen, gone, sheets = set(), [], [], self._sheets()
         for i, c in enumerate(data['combatants']):
+            c = self._with_sheet_hp(c, sheets)
             if self._left(c):
                 gone.append(c['name'])
                 continue
@@ -250,6 +306,7 @@ def main():
     p = sub.add_parser('condition'); p.add_argument('name'); p.add_argument('op', choices=['add', 'remove']); p.add_argument('condition')
     sub.add_parser('next-turn')
     sub.add_parser('next-round')
+    p = sub.add_parser('turn', help="go straight to someone's turn"); p.add_argument('name')
     p = sub.add_parser('leave', help='fled or surrendered: out of the order'); p.add_argument('names', nargs='+')
     sub.add_parser('header')
     sub.add_parser('status')
@@ -275,6 +332,10 @@ def main():
         except ValueError:
             sys.exit(emit_error('write initiative as "Name=4"', json_mode=json_mode))
     elif args.action == 'hp':
+        hero = next((c for c in m._load().get('combatants', []) if c['name'].lower() == args.name.lower()), None)
+        if hero and m._sheet(hero, m._sheets()):
+            sys.exit(emit_error(f"{hero['name']}'s hit points are on the sheet, not here: "
+                                "gm-player.sh hp (hero) or gm-npc.sh hp (companion)", json_mode=json_mode))
         out = m.modify_hp(args.name, args.delta)
     elif args.action == 'condition':
         out = m.set_condition(args.name, args.op, args.condition)
@@ -282,6 +343,8 @@ def main():
         out = m.next_turn()
     elif args.action == 'next-round':
         out = m.next_round()
+    elif args.action == 'turn':
+        out = m.turn_of(args.name)
     elif args.action == 'leave':
         out = [m.leave(n) for n in args.names]
         out = None if None in out else out
@@ -299,7 +362,8 @@ def main():
     else:
         if args.action == 'end':
             print(f"Combat over after {out['rounds']} round(s). Down: {', '.join(out['defeated']) or 'nobody'}"
-                  + (f". Left: {', '.join(out['left'])}" if out['left'] else ""))
+                  + (f". Left: {', '.join(out['left'])}" if out['left'] else "")
+                  + (f". Over with the fight: {', '.join(out['recovered'])}" if out['recovered'] else ""))
         else:
             print(m.header())
 

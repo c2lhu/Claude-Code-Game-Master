@@ -163,6 +163,7 @@ default, so existing campaigns are untouched.
 | Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: a local index of the 2e wiki, built once by `gm-rules.sh setup-2e <dump>` |
 | HP: `lethality: negative-hp`, floor from `hp_floor()`, names from `hp_state()` | 0 disabled, below dying, −10 dead | Death's Door: 0 to −9 dying, −10 dead; enemies die at 0. `"lethality": "gritty"` = dead at 0 |
 | Initiative | high first | low first, re-rolled each round with `gm-combat.sh initiative` |
+| When a fight ends | `Expended:` and *charging* effects are removed (`ends_with_fight`) | nothing |
 | XP | one table | one per class (`xp_by_class`); a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
 | `house_rules` (`notes` are printed in the KIT block) | `power_attack_two_handed` | `natural_20`: none / double / extra |
 

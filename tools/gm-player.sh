@@ -61,6 +61,15 @@ case "$ACTION" in
         $PYTHON_CMD "$LIB_DIR/player_manager.py" xp "$@"
         ;;
 
+    "sheet")
+        # Several fields at once: a level-up.
+        if [ "$#" -ne 1 ]; then
+            echo "Usage: gm-player.sh sheet '{\"hp_max\": 47, \"class\": \"Fighter 5\", \"+features\": [\"Feats: A, B\"]}'"
+            exit 1
+        fi
+        $PYTHON_CMD "$LIB_DIR/player_manager.py" sheet "$1"
+        ;;
+
     "award")
         # Discretionary spectacle XP (kit-aware, level-scaled; co-awards followers).
         # Name optional (defaults to active PC). Requires --tier; --reason optional.
@@ -218,6 +227,7 @@ case "$ACTION" in
         echo "  onboard <mode> [args]        - Identity-first entry (canon <npc> | original <name> [concept] | nameless; --replace to swap PCs)"
         echo "  set <name>                   - Set character as current active PC"
         echo "  xp <name> +<amount> [--solo] - Award each share of XP: hero and party alike (--solo: hero only)"
+        echo "  sheet '<json>'               - Write several sheet fields at once (level-up)"
         echo "  award [name] --tier T        - Spectacle XP for a clever/effective/unique/punishing beat (T=minor|major|legendary; --reason \"...\"; co-awards followers)"
         echo "  hp <name> <+/-amount>        - Modify character HP"
         echo "  vital <vital> <+/-N|set N>   - Read/change a kit vital (vigor, corruption, ...)"

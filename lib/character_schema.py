@@ -25,7 +25,7 @@ and converts; producers should write flat (see to_flat / to_open_schema):
 Validation lives in schemas.validate_character (shape-agnostic, kit-aware).
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 _IDENTITY_KEYS = ('name', 'race', 'class', 'pronouns', 'background',
                   'alignment', 'traits', 'ideals', 'bonds', 'flaws')
@@ -137,3 +137,50 @@ def to_flat(char: Dict[str, Any]) -> Dict[str, Any]:
 # The character validator lives in schemas.validate_character (shape-agnostic,
 # kit-aware). The open-shape-only validator that used to live here reported a
 # loaded flat sheet as entirely missing — deleted 2026-08-13.
+
+
+def _label(line: str) -> str:
+    """'Readied (5): A, B' -> 'readied': what a feature line is about."""
+    head = str(line).split(':', 1)[0] if ':' in str(line) else str(line)
+    return head.split('(')[0].strip().lower()
+
+
+def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
+    """Write several fields of a flat sheet at once (a level-up). Returns what changed.
+
+    Plain fields replace; dicts (stats, saves, skills, hp) merge. "hp_max" raises the
+    current HP by the same amount. "+features" adds lines, and a line with a label
+    already on the sheet ("Feats: ...", "Readied (6): ...") replaces that one.
+    """
+    if not isinstance(patch, dict) or not patch:
+        raise ValueError("give a JSON object with the fields to change")
+    protected = {'id', 'name', 'level_up_pending'} & set(patch)
+    if protected:
+        raise ValueError(f"not changed here: {', '.join(sorted(protected))}")
+    changed = []
+    for key, value in patch.items():
+        if key == 'hp_max':
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError("hp_max must be a positive number")
+            hp = dict(sheet.get('hp') or {})
+            old = int(hp.get('max', value))
+            hp['current'] = min(value, int(hp.get('current', old)) + max(0, value - old))
+            hp['max'] = value
+            sheet['hp'] = hp
+        elif key == '+features':
+            lines = [value] if isinstance(value, str) else list(value)
+            features = list(sheet.get('features') or [])
+            for line in lines:
+                at = [i for i, f in enumerate(features) if ':' in str(line) and _label(f) == _label(line)]
+                if at:
+                    features[at[0]] = line
+                elif line not in features:
+                    features.append(line)
+            sheet['features'] = features
+        elif isinstance(value, dict) and isinstance(sheet.get(key), dict):
+            sheet[key] = {**sheet[key], **value}
+        else:
+            sheet[key] = value
+        changed.append(key.lstrip('+'))
+    sheet.pop('level_up_pending', None)
+    return changed

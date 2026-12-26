@@ -317,7 +317,7 @@ class PlayerManager(EntityManager):
             return result
         hero = {'level': before.get('level', 1), 'xp': self._xp_view(before)['current']}
         npcs = self.json_ops.load_json("npcs.json") or {}
-        lines, result['party'] = [], {}
+        lines, pending, result['party'] = [], [], {}
         for who, npc in npcs.items():
             if not (isinstance(npc, dict) and npc.get('is_party_member')):
                 continue
@@ -326,11 +326,36 @@ class PlayerManager(EntityManager):
                 continue
             rose = self._share_xp(sheet, amount, hero)
             result['party'][who] = {'xp': sheet['xp'], 'level': sheet.get('level')}
+            if rose:
+                sheet['level_up_pending'] = True
+            if sheet.get('level_up_pending'):
+                pending.append(f"{who} ({sheet.get('class', '?')}, level {sheet['level']})")
             lines.append(f"  {who}: {sheet['xp']}" + (f" — LEVEL_UP to {rose}!" if rose else ""))
         if lines and self.json_ops.save_json("npcs.json", npcs):
             print("Party (same share, already saved):")
             print("\n".join(lines))
+            if pending:
+                print(f"LEVEL UP NOT WRITTEN YET: {', '.join(pending)}. Only the number changed. Write HP, attack, "
+                      "saves, feats and spells in one command: gm-npc.sh sheet \"<name>\" "
+                      "'{\"hp_max\": 62, \"attack_bonus\": 10, \"saves\": {...}, \"+features\": [\"Feats: ...\"]}'")
         return result
+
+    def patch(self, patch: Dict[str, Any]) -> bool:
+        """Several fields of the hero's sheet in one write (a level-up)."""
+        from character_schema import patch_sheet
+        char = self._load_character()
+        if not char:
+            print("[ERROR] No active character")
+            return False
+        try:
+            changed = patch_sheet(char, patch)
+        except ValueError as e:
+            print(f"[ERROR] {e}")
+            return False
+        if not self._save_character(char['name'], char):
+            return False
+        print(f"[SUCCESS] {char['name']}: {', '.join(changed)} written")
+        return True
 
     def _share_xp(self, sheet: Dict, amount: int, hero: Dict[str, int]) -> Optional[str]:
         """Add XP to a companion's sheet; returns the new level(s) if one was reached.
@@ -1163,6 +1188,9 @@ def main():
     xp_parser.add_argument('amount', help='XP amount (can include + prefix)')
     xp_parser.add_argument('--solo', action='store_true', help='only this hero (a personal award)')
 
+    sheet_parser = subparsers.add_parser('sheet', help='Change several sheet fields at once (level-up)')
+    sheet_parser.add_argument('patch', help='JSON object; "hp_max", "+features" and any sheet field')
+
     # Discretionary "spectacle" XP (kit-aware, level-scaled; co-awards followers)
     award_parser = subparsers.add_parser('award', help='Award level-scaled spectacle XP for a clever/effective/unique/punishing beat')
     award_parser.add_argument('name', nargs='?', help='Character name (optional; defaults to active PC)')
@@ -1342,6 +1370,15 @@ def main():
 
         result = (manager.award_xp if args.solo else manager.award_party_xp)(args.name, amount)
         if not result.get('success'):
+            sys.exit(1)
+
+    elif args.action == 'sheet':
+        try:
+            fields = json.loads(args.patch)
+        except ValueError as e:
+            print(f"[ERROR] Not valid JSON: {e}")
+            sys.exit(1)
+        if not manager.patch(fields):
             sys.exit(1)
 
     elif args.action == 'award':

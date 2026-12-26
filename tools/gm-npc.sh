@@ -38,6 +38,7 @@ if [ "$#" -lt 1 ]; then
     echo "  hp <name> <+/-amount>                   Damage/heal party member"
     echo "  xp <name> <+amount>                     Award XP to party member"
     echo "  set <name> <field> <value>              Set stat (ac, level, class, race, attack, damage, hp_max)"
+    echo "  sheet <name> '<json>'                   Write several sheet fields at once (level-up)"
     echo "  equip <name> <item>                     Add equipment"
     echo "  unequip <name> <item>                   Remove equipment"
     echo "  condition <name> add/remove <cond>      Manage conditions (poisoned, stunned, etc)"
@@ -197,6 +198,14 @@ case "$ACTION" in
             exit 1
         fi
         $PYTHON_CMD "$LIB_DIR/npc_manager.py" xp "$NAME" "$1"
+        ;;
+
+    sheet)
+        if [ "$#" -ne 1 ]; then
+            echo "Usage: gm-npc.sh sheet <name> '{\"hp_max\": 62, \"saves\": {\"fort\": 9}, \"+features\": [\"Feats: A, B\"]}'"
+            exit 1
+        fi
+        $PYTHON_CMD "$LIB_DIR/npc_manager.py" sheet "$NAME" "$1"
         ;;
 
     set)

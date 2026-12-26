@@ -109,14 +109,14 @@ def test_conditions_are_short_and_keep_their_case(tmp_path):
 
 def test_party_shows_hp_and_enemies_only_their_state(tmp_path):
     out = _hud(tmp_path, FULL, npcs={
-        "Dorn Kettle": {"is_party_member": True, "character_sheet": {
+        "Bram Kettle": {"is_party_member": True, "character_sheet": {
             "hp": {"current": 10, "max": 55}, "conditions": ["Aid (+5 max HP, 8 hours)"]}},
         "Innkeeper": {"is_party_member": False}, "Sketch": {"is_party_member": True}},
         combat_state={"round": 2, "turn_index": 1, "combatants": [
             {"name": "Mira", "side": "party", "hp_current": 43, "hp_max": 43, "conditions": []},
             {"name": "Orc", "side": "enemy", "hp_current": 7, "hp_max": 16, "conditions": ["prone"]},
             {"name": "Goblin", "hp_current": 0, "hp_max": 5}]})
-    assert "Party Dorn 10/55 (Aid)  Sketch ?/?" in out and "Innkeeper" not in out
+    assert "Party Bram 10/55 (Aid)  Sketch ?/?" in out and "Innkeeper" not in out
     assert "Round 2: Mira  ▶ Orc [Bloodied, prone]  💀 1" in out
     assert "7/16" not in out
 
@@ -144,3 +144,9 @@ def test_spent_maneuvers_leave_the_ready_list(tmp_path):
     assert "Ready Emerald Razor  (1 spent)\n" in out and "Effects Prone\n" in out
     assert "Ready none  (2 spent)" in _hud(tmp_path / "b", {**FULL, "conditions": [
         "Expended: Sudden Leap", "Expended: Emerald Razor"]})
+
+
+def test_companion_waiting_for_a_level_up_is_marked(tmp_path):
+    out = _hud(tmp_path, FULL, npcs={"Bram": {"is_party_member": True, "character_sheet": {
+        "hp": {"current": 55, "max": 55}, "level_up_pending": True}}})
+    assert "Party Bram 55/55 (level up!)" in out

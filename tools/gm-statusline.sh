@@ -230,7 +230,8 @@ if [ -f "$CAMP/npcs.json" ]; then
         | (.value.character_sheet // {}) as $s
         | [ (.key | split(" ")[0]), ($s.hp.current? // "?"), ($s.hp.max? // "?"),
             # "Aid (+5 max HP, 8 hours)" -> "Aid"
-            (($s.conditions // []) | map(tostring | sub("\\s*\\(.*$"; "")) | join(", ")) ]
+            ((if $s.level_up_pending then ["level up!"] else [] end)
+             + (($s.conditions // []) | map(tostring | sub("\\s*\\(.*$"; ""))) | join(", ")) ]
         | map(tostring) | join("\u001f")' "$CAMP/npcs.json" 2>/dev/null)
 fi
 

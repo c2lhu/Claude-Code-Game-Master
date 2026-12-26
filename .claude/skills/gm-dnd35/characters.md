@@ -34,4 +34,5 @@ Keep the person, not the arithmetic: same abilities, level, gear and concept. Re
 3. Hit Die: roll it or take the average, as the player prefers, + Con (at least 1).
 4. Skill points, a feat at 3rd/6th/9th/…, +1 to an ability at 4th/8th/12th/16th/20th (raises may change saves, AC, DCs).
 5. New class features and spells: `gm-rules.sh --full <class>`.
-6. Persist it all on the sheet, then narrate.
+6. Write it all in one command: `gm-player.sh sheet '{"class":"Swordsage 5 / Fighter 4","hp_max":47,"initiative":7,"saves":{"will":9},"skills":{"hide":15},"+features":["Feats: ...","Readied (6): ..."]}'`. A feature line replaces the one with the same label. Then narrate.
+7. **Companions too.** `gm-player.sh xp` raises only their level number and says so. Do steps 2-5 for each (choose for them, in character) and write `gm-npc.sh sheet "<name>" '{...}'` before the scene goes on. The status bar shows *level up!* beside them until you do.
