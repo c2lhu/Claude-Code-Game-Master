@@ -20,7 +20,7 @@ def _npcs_path(dcc_world):
 def test_get_voice_returns_canonical_lines(dcc_world):
     voice = NPCManager(dcc_world).get_voice("Mordecai")
     assert isinstance(voice, list) and voice
-    assert any("ain't allowed in here" in line for line in voice)
+    assert any("not carrying anyone today" in line for line in voice)
 
 
 def test_get_voice_missing_npc_returns_none(dcc_world):
