@@ -1,6 +1,6 @@
 # Game Master Claude
 
-> **This is a modified fork** of [Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/), who designed and built the original. Shared under the same license, [CC BY-NC-SA 4.0](LICENSE). He does not endorse this fork.
+> **This is a modified fork** of [Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/), who designed and built the original. Shared under the same license, [CC BY-NC-SA 4.0](LICENSE). The original author has not reviewed or endorsed this fork.
 
 ## What this fork adds
 
@@ -21,7 +21,7 @@ Attack routines, saves and class math are done by scripts instead of by the mode
 
 **Cleanup.** Text copied from a commercial novel in the test data was replaced with original lines, and an unused music track was removed.
 
-The new editions are covered by automated tests but have seen little real play so far.
+The new editions are covered by automated tests but have not been play-tested yet.
 
 ---
 
