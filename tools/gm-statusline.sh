@@ -147,10 +147,10 @@ BAR=""
 # One tagged line per fact: "saves<US>Fort +6  Ref +11", "weapon<US>...". AD&D saves
 # are target numbers, so they carry no sign (those sheets have a thac0).
 US=$'\x1f'
-SAVES="" ; INIT="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; STANCE="" ; FEATS=""
+SAVES="" ; INIT="" ; MOVE="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; STANCE="" ; FEATS=""
 while IFS="$US" read -r TAG TEXT; do
     case "$TAG" in
-        saves) SAVES="$TEXT" ;; init) INIT="$TEXT" ;; skills) SKILLS="$TEXT" ;;
+        saves) SAVES="$TEXT" ;; init) INIT="$TEXT" ;; move) MOVE="$TEXT" ;; skills) SKILLS="$TEXT" ;;
         weapon) WEAPON="$TEXT" ;; ready) READY="$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;; feats) FEATS="$TEXT" ;;
     esac
 done < <(
@@ -165,6 +165,9 @@ done < <(
            "saves\u001f" + (.saves | to_entries | map("\(.key | cap) \(if $adnd then .value else (.value | signed) end)") | join("  "))
          else empty end),
         (if .initiative != null then "init\u001f\(.initiative | signed)" else empty end),
+        # feet, or the bare AD&D movement rate
+        (if (.speed | type) == "number" then "move\u001f\(.speed) ft"
+         elif (.speed // .movement) != null then "move\u001f\(.speed // .movement)" else empty end),
         (if (.skills | type) == "object" then
            (.skills | to_entries | map(select(.value | type == "number")) | sort_by(-.value) | .[0:5]
             | map("\(.key | cap) \(.value | signed)") | join(", ") | select(. != "") | "skills\u001f" + .)
@@ -209,11 +212,11 @@ if [ -s "$CAMP/combat_state.json" ]; then
         | (.turn_index // 0) as $t
         | "Round \(.round // 1): " + ([.combatants | to_entries[]
             | .value as $c | ($c.hp_current / ([$c.hp_max, 1] | max)) as $r
-            | (if .key == $t then "▶ " else "" end) + $c.name + " ["
-              + (if $c.side == "party" then "\($c.hp_current)/\($c.hp_max)"
-                 elif $r <= 0 then "Down" elif $r < 0.25 then "Critical" elif $r < 0.5 then "Bloodied"
+            | (if .key == $t then "▶ " else "" end) + $c.name
+              # hit points of heroes are on the lines above, from their own sheets
+              + (if $c.side == "party" then "" else " [" + (if $r <= 0 then "Down" elif $r < 0.25 then "Critical" elif $r < 0.5 then "Bloodied"
                  elif $r <= 0.75 then "Wounded" else "Healthy" end)
-              + (if (($c.conditions // []) | length) > 0 then ", " + ($c.conditions | join(", ")) else "" end) + "]"]
+              + (if (($c.conditions // []) | length) > 0 then ", " + ($c.conditions | join(", ")) else "" end) + "]" end)]
             | join("  "))' "$CAMP/combat_state.json" 2>/dev/null)
 fi
 
@@ -247,7 +250,10 @@ printf '%s\n' "$L1"
 printf '%s\n' "$L2"
 
 fact "Effects" "$CONDS"
-fact "Saves" "${SAVES}${INIT:+${SAVES:+  │  }Initiative $INIT}"
+LINE="$SAVES"
+[ -n "$INIT" ] && LINE="${LINE:+$LINE  │  }Initiative $INIT"
+[ -n "$MOVE" ] && LINE="${LINE:+$LINE  │  }Move $MOVE"
+fact "Saves" "$LINE"
 fact "Skills" "$SKILLS"
 fact "Weapon" "$WEAPON"
 fact "Ready" "$READY"

@@ -43,7 +43,8 @@ class CombatManager(EntityManager):
         return data
 
     def add_combatant(self, name: str, hp: int, ac: int = 10,
-                      initiative: int = 0, side: str = 'enemy') -> Dict[str, Any]:
+                      initiative: int = 0, side: str = 'enemy',
+                      stats: str = None) -> Dict[str, Any]:
         data = self._load()
         if not data.get('active'):
             data = self.start()
@@ -51,6 +52,8 @@ class CombatManager(EntityManager):
             'name': name, 'hp_current': int(hp), 'hp_max': int(hp),
             'ac': int(ac), 'conditions': [], 'initiative': int(initiative), 'side': side,
         }
+        if stats:
+            combatant['stats'] = stats
         data.setdefault('combatants', []).append(combatant)
         self._sort(data)
         self._save(data)
@@ -132,12 +135,15 @@ class CombatManager(EntityManager):
         self._save({})  # clear — combat is over
         return summary
 
-    def header(self) -> str:
+    def header(self, full: bool = False) -> str:
+        """The fight at a glance. Attack lines are shown for whoever acts now, or for
+        everyone (once per distinct line) with `full`."""
         data = self._load()
         if not data.get('combatants'):
             return "(no active combat)"
         lines = [f"⚔ COMBAT — Round {data.get('round', 1)}"
                  + (" (lowest initiative first; re-roll each round)" if self._low_first() else "")]
+        shown = set()
         for i, c in enumerate(data['combatants']):
             marker = '>' if i == data.get('turn_index', 0) else ' '
             # Only a negative-hp kit has states between standing and dead.
@@ -146,6 +152,10 @@ class CombatManager(EntityManager):
                     'dying': ' [dying]' if floor < 0 else ' 💀'}[hp_state(c.get('hp_current', 1), lethality)]
             cond = f" [{', '.join(c['conditions'])}]" if c.get('conditions') else ""
             lines.append(f"{marker} {c['name']}: {c['hp_current']}/{c['hp_max']} HP, AC {c['ac']}{cond}{down}")
+            stats = c.get('stats')
+            if stats and (i == data.get('turn_index', 0) or (full and stats not in shown)):
+                shown.add(stats)
+                lines.append(f"    {stats}")
         return "\n".join(lines)
 
 
@@ -160,6 +170,8 @@ def main():
     p = sub.add_parser('add-enemy'); p.add_argument('name'); p.add_argument('hp', type=int)
     p.add_argument('--ac', type=int, default=10); p.add_argument('--init', type=int, default=0)
     p.add_argument('--side', choices=['enemy', 'party'], default='enemy')
+    p.add_argument('--stats', help='attack, saves, specials: kept with the fight, shown on its turn')
+    p.add_argument('--count', type=int, default=1, help='several alike: "Orc 1", "Orc 2", ...')
     p = sub.add_parser('initiative', help='set new numbers: "Orc=4" "Thora=9"'); p.add_argument('values', nargs='+')
     p = sub.add_parser('hp'); p.add_argument('name'); p.add_argument('delta', type=int)
     p = sub.add_parser('condition'); p.add_argument('name'); p.add_argument('op', choices=['add', 'remove']); p.add_argument('condition')
@@ -178,7 +190,10 @@ def main():
     if args.action == 'start':
         out = m.start()
     elif args.action == 'add-enemy':
-        out = m.add_combatant(args.name, args.hp, ac=args.ac, initiative=args.init, side=args.side)
+        names = [args.name] if args.count < 2 else [f"{args.name} {n + 1}" for n in range(args.count)]
+        out = [m.add_combatant(n, args.hp, ac=args.ac, initiative=args.init, side=args.side,
+                               stats=args.stats) for n in names]
+        out = out[0] if len(out) == 1 else out
     elif args.action == 'initiative':
         try:
             out = m.set_initiative({n.strip(): int(v) for n, _, v in (x.rpartition('=') for x in args.values)})
@@ -193,7 +208,7 @@ def main():
     elif args.action == 'end':
         out = m.end()
     elif args.action in ('header', 'status'):
-        print(m.header()); return
+        print(m.header(full=args.action == 'status')); return
 
     if out is None:
         if json_mode:
@@ -202,8 +217,10 @@ def main():
     if json_mode:
         emit(out, json_mode=True)
     else:
-        print(json.dumps(out, indent=2))
-        print(m.header())
+        if args.action == 'end':
+            print(f"Combat over after {out['rounds']} round(s). Down: {', '.join(out['defeated']) or 'nobody'}")
+        else:
+            print(m.header())
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ The sheet is the usual flat one. Put the 3.5 numbers here so every session finds
 bash tools/gm-player.sh save-json '{"name":"...","race":"Dwarf","class":"Fighter 1","level":1,
  "stats":{"str":16,"dex":12,"con":16,"int":10,"wis":12,"cha":6},
  "hp":{"current":13,"max":13},"ac":17,"ac_touch":11,"ac_flat_footed":16,
- "saves":{"fort":5,"ref":1,"will":1},"bab":1,"initiative":1,"xp":0,"gold":20,
+ "saves":{"fort":5,"ref":1,"will":1},"bab":1,"initiative":1,"speed":20,"xp":0,"gold":20,
  "skills":{"climb":1,"intimidate":2},
  "equipment":["Dwarven waraxe (+5, 1d10+3, x3)","Scale mail","Heavy wooden shield"],
  "features":["Feat: Power Attack","Feat: Weapon Focus (dwarven waraxe)","Darkvision 60 ft"],

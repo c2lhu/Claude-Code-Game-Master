@@ -59,7 +59,7 @@ def test_open_shape_sheet(tmp_path):
     assert "Mira  Lv2 Elf Scout" in out and "3/20" in out and "AC 14" in out and "Critical" in out
 
 
-FULL = {**HERO, "hp": {"current": 43, "max": 43}, "xp": 0, "initiative": 6,
+FULL = {**HERO, "hp": {"current": 43, "max": 43}, "xp": 0, "initiative": 6, "speed": 50,
         "saves": {"fort": 6, "ref": 11, "will": -1},
         "skills": {"hide": 14, "jump": 29, "spot": 3, "listen": 2, "tumble": 18, "swim": -2, "note": "x"},
         "equipment": ["Rope", "Courtblade (+14/+9, 1d10+10, 18-20/x2)", "Dagger (1d4)"],
@@ -69,7 +69,7 @@ FULL = {**HERO, "hp": {"current": 43, "max": 43}, "xp": 0, "initiative": 6,
 
 def test_working_numbers(tmp_path):
     out = _hud(tmp_path, FULL)
-    assert "Saves Fort +6  Ref +11  Will -1  │  Initiative +6" in out
+    assert "Saves Fort +6  Ref +11  Will -1  │  Initiative +6  │  Move 50 ft" in out
     assert "Skills Jump +29, Tumble +18, Hide +14, Spot +3, Listen +2\n" in out
     assert "Weapon Courtblade (+14/+9, 1d10+10, 18-20/x2)" in out
     assert "Ready Emerald Razor, Sudden Leap" in out and "Stances Island of Blades" in out
@@ -84,8 +84,8 @@ def test_feats_listed_one_per_line_lose_their_rules_text(tmp_path):
 
 
 def test_adnd_saves_are_target_numbers(tmp_path):
-    out = _hud(tmp_path, {**HERO, "hp": 9, "thac0": 15, "saves": {"death": 11, "spell": 14}})
-    assert "Saves Death 11  Spell 14" in out
+    out = _hud(tmp_path, {**HERO, "hp": 9, "thac0": 15, "movement": 12, "saves": {"death": 11, "spell": 14}})
+    assert "Saves Death 11  Spell 14  │  Move 12\n" in out
 
 
 def test_a_bare_sheet_adds_no_empty_lines(tmp_path):
@@ -117,5 +117,5 @@ def test_party_shows_hp_and_enemies_only_their_state(tmp_path):
             {"name": "Orc", "side": "enemy", "hp_current": 7, "hp_max": 16, "conditions": ["prone"]},
             {"name": "Goblin", "hp_current": 0, "hp_max": 5}]})
     assert "Party Dorn 10/55 (Aid)  Sketch ?/?" in out and "Innkeeper" not in out
-    assert "Round 2: Mira [43/43]  ▶ Orc [Bloodied, prone]  Goblin [Down]" in out
+    assert "Round 2: Mira  ▶ Orc [Bloodied, prone]  Goblin [Down]" in out
     assert "7/16" not in out

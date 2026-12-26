@@ -16,7 +16,7 @@ SIX_ABILITIES = ["str", "dex", "con", "int", "wis", "cha"]
 
 EDITIONS: Dict[str, Dict[str, Any]] = {
     # 5e runs on the engine's defaults, so there is nothing to override.
-    "dnd5e": {"label": "D&D 5e", "attributes": SIX_ABILITIES},
+    "dnd5e": {"label": "D&D 5e", "attributes": SIX_ABILITIES, "sheet_fields": ["speed"]},
     "dnd35": {
         "label": "D&D 3.5",
         "attributes": SIX_ABILITIES,
@@ -24,7 +24,7 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
         "rules_source": "srd35",
         "lethality": {"model": "negative-hp", "dead_at": -10},
         # Numbers this edition's sheet has beyond the shared ones; save-json keeps them.
-        "sheet_fields": ["bab", "ac_touch", "ac_flat_footed", "initiative"],
+        "sheet_fields": ["bab", "ac_touch", "ac_flat_footed", "initiative", "speed"],
         # XP to reach level L+1 is L*(L+1)/2 * 1000 (1,000 / 3,000 / 6,000 / 10,000 ...).
         "xp_thresholds": [lvl * (lvl + 1) // 2 * 1000 for lvl in range(1, 20)],
     },

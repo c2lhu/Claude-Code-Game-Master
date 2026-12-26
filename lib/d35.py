@@ -7,7 +7,7 @@ persists the outcome (gm-combat.sh, gm-player.sh). Rolling a whole routine in on
 command keeps iterative attacks, threats and confirmations out of the GM's head.
 
   attack --bonus +9/+4 --ac 17 --dmg 1d10+9 --crit 18-20/x2 [--extra 2d6]
-         [--pa 3 --hands 2] [--dr 5] [--miss 20]
+         [--pa 3 --hands 2 [--pa-factor 3]] [--times 2] [--dr 5] [--miss 20]
   save   "Guard 1:+3" "Guard 2:+3" --dc 16 [--half 28] [--evasion]
   check  "Hide:+12" --dc 20      |  check "Hide:+12" --vs "Guard Spot:+3"
   xp     --level 4 --cr 3 [--count 2] [--party 3]
@@ -69,12 +69,14 @@ def parse_named(text: str) -> Tuple[str, int]:
 # ---------------------------------------------------------------- combat
 
 def attack_routine(bonuses: List[int], ac: int, damage: str, threat: int = 20, mult: int = 2,
-                   extra: Optional[str] = None, dr: int = 0, miss: int = 0,
+                   extra: Optional[str] = None, dr: int = 0, miss: int = 0, times: int = 1,
                    rng: Any = random) -> Dict[str, Any]:
     """Roll every attack of a routine against one target.
 
     `damage` is multiplied on a critical by rolling it `mult` times; `extra` (sneak
-    attack, flaming, ...) is rolled once whatever happens. Natural 20 always hits,
+    attack, flaming, ...) is rolled once whatever happens. `times` is any other
+    multiplier (valorous or lance charge); two multipliers add up the 3.5 way, so
+    x2 and x2 make x3. Natural 20 always hits,
     natural 1 always misses, and a threat only counts if the attack hits.
     """
     attacks = []
@@ -91,7 +93,7 @@ def attack_routine(bonuses: List[int], ac: int, damage: str, threat: int = 20, m
                 c = rng.randint(1, 20)
                 a["confirm"] = c + bonus
                 a["critical"] = c == 20 or (c != 1 and c + bonus >= ac)
-            dealt = sum(roll(damage, rng) for _ in range(mult if a["critical"] else 1))
+            dealt = sum(roll(damage, rng) for _ in range(times + (mult - 1 if a["critical"] else 0)))
             if extra:
                 dealt += roll(extra, rng)
             a["damage"] = max(0, max(1, dealt) - dr)
@@ -296,6 +298,8 @@ def main():
     p.add_argument("--extra", help="dice not multiplied on a critical (sneak attack, flaming)")
     p.add_argument("--pa", type=int, default=0, help="Power Attack points")
     p.add_argument("--hands", type=int, choices=[1, 2], default=1)
+    p.add_argument("--pa-factor", type=float, help="damage per Power Attack point, when a feat changes it (Leap Attack)")
+    p.add_argument("--times", type=int, default=1, help="damage multiplier besides the critical (valorous charge: 2)")
     p.add_argument("--dr", type=int, default=0)
     p.add_argument("--miss", type=int, default=0, help="concealment miss chance in percent")
     p = sub.add_parser("save")
@@ -333,8 +337,10 @@ def main():
             if args.pa:
                 factor = float(_house_rules().get("power_attack_two_handed", 2))
                 bonuses = [b - args.pa for b in bonuses]
-                damage += f"+{power_attack_bonus(args.pa, args.hands, factor)}"
-            out = attack_routine(bonuses, args.ac, damage, low, mult, args.extra, args.dr, args.miss)
+                gained = (math.floor(args.pa * args.pa_factor) if args.pa_factor
+                          else power_attack_bonus(args.pa, args.hands, factor))
+                damage += f"+{gained}"
+            out = attack_routine(bonuses, args.ac, damage, low, mult, args.extra, args.dr, args.miss, args.times)
             text = _show_attack(out)
         elif args.action == "save":
             out, lines = [], []

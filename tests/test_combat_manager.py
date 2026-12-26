@@ -58,3 +58,30 @@ def test_combat_is_optional(dcc_world):
     # Never starting combat is a valid state (narrated skirmish).
     assert CombatManager(dcc_world).is_active() is False
     assert CombatManager(dcc_world).header() == "(no active combat)"
+
+
+def test_attack_line_is_shown_on_its_turn_and_in_full_status(dcc_world):
+    m = CombatManager(dcc_world)
+    m.start()
+    m.add_combatant("Hero", hp=20, initiative=15, side="party")
+    for n in (1, 2):
+        m.add_combatant(f"Orc {n}", hp=9, initiative=8, stats="falchion +4, 2d4+4")
+    assert "falchion" not in m.header()                  # the hero acts now
+    assert m.header(full=True).count("falchion") == 1    # same line, said once
+    m.next_turn()
+    assert m.header().count("falchion") == 1
+
+
+def test_wrapper_adds_a_group_and_answers_briefly(dcc_world):
+    import os, subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    def run(*args):
+        r = subprocess.run(["bash", str(root / "tools" / "gm-combat.sh"), *args], capture_output=True,
+                           text=True, env={**os.environ, "GM_WORLD_STATE_BASE": str(dcc_world)})
+        assert r.returncode == 0, r.stderr
+        return r.stdout
+    out = run("add-enemy", "Orc", "9", "--ac", "13", "--count", "3", "--stats", "falchion +4")
+    assert "Orc 1" in out and "Orc 3" in out and "{" not in out
+    run("hp", "Orc 2", "-20")
+    assert "Down: Orc 2" in run("end")

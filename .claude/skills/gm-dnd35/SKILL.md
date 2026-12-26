@@ -10,7 +10,7 @@ description: D&D 3.5 rules for play — attack routines, saves, skill checks, ma
 ## Two tools: never do this from memory
 - **Rules text:** `bash tools/gm-rules.sh "mind flayer" fireball "improved trip"` takes several names at once; `--full` for a whole entry, `--grep "..."` to search. A creature or spell needs one lookup, before its first use. "Not SRD" results may be 3.0: say so if it matters. NOT FOUND means you rule on it openly, not that you invent a rule.
 - **Dice and arithmetic:** `bash tools/gm-d35.sh`
-  - `attack --bonus +9/+4 --ac 17 --dmg 1d10+9 --crit 18-20/x2 [--extra 2d6] [--pa 3 --hands 2] [--dr 5] [--miss 20]` rolls the whole routine with threats and confirmations. `--extra` is what a critical does not multiply (sneak attack, flaming). `--bonus` is before Power Attack. Use touch or flat-footed AC when it applies.
+  - `attack --bonus +9/+4 --ac 17 --dmg 1d10+9 --crit 18-20/x2 [--extra 2d6] [--pa 3 --hands 2] [--times 2] [--dr 5] [--miss 20]` rolls the whole routine with threats and confirmations and adds everything up. **Every attack goes through it, the hero's and the enemies'; never `dice.py` for a hit or for damage.** `--times 2` is a valorous or lance charge (with a critical it makes ×3 by itself); `--pa-factor 3` is Leap Attack and the like. `--extra` is what a critical does not multiply (sneak attack, flaming). `--bonus` is before Power Attack. Use touch or flat-footed AC when it applies.
   - `save "Guard 1:+3" "Guard 2:+3" --dc 16 --half 28 [--evasion]`
   - `check "Hide:+12" --dc 20` or `--vs "Guard Spot:+3"`
   - `xp --level 4 --cr 3 --count 2 --party 3`
@@ -22,6 +22,15 @@ The book in play outranks the SRD for its own creatures and items. If that book 
 - DC: very easy 0, easy 5, average 10, tough 15, challenging 20, formidable 25, heroic 30, nearly impossible 40. Take 10 when not threatened or distracted; take 20 when there is time and failure costs nothing.
 - Typical −2/+2 for circumstances. Same-named bonuses don't stack (the best counts); dodge, circumstance and untyped ones do.
 - Decide what failure costs before rolling, as gm-skills says. That craft advice still applies; its numbers don't.
+
+## When a fight starts (once)
+Do this in one Bash call, then never look a number up again in that fight:
+1. Get each enemy's stats: `gm-rules.sh "<creature>"`. If the book has a named leader from another edition, take the 3.5 creature and raise HD, attack and saves to fit; don't dig through the book for exact figures.
+2. Roll everyone's initiative with one `dice.py`.
+3. Open the tracker, heroes included, and write the enemies' attack line into it:
+   `gm-combat.sh add-enemy "Khaasta" 19 --ac 16 --init 9 --count 3 --stats "greatclub +5, 1d10+3; F+3 R+4 W+3; touch 11 flat 15"` and `gm-combat.sh add-enemy "<hero>" 43 --ac 21 --init 18 --side party`.
+
+Each round: attack, `gm-combat.sh hp`, `gm-combat.sh next-turn` in one call (it prints whose turn it is with their attack line). `gm-combat.sh end` when it is over. A hero's hit points are kept on the sheet with `gm-player.sh hp` / `gm-npc.sh hp`, not in the tracker. The player sees the order and how hurt each enemy looks in the status bar.
 
 ## A round
 Initiative 1d20 + Dex, high to low. Everyone is flat-footed until they first act. Surprise round: one standard or move action.

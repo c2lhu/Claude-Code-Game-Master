@@ -25,6 +25,9 @@ description: AD&D 2nd Edition rules for play — THAC0 and descending AC, five s
 - **Ability or proficiency check:** 1d20 ≤ score + modifier. Easy +2 or more, hard −2 to −6. Thief skills and magic resistance: 1d100 ≤ the percentage.
 - Many things need no roll at all in this edition: ask what the character does, and let a good description succeed. When you do roll, decide first what failure costs (gm-skills' craft advice applies; its numbers don't), and ignore the "nat 20 / nat 1" rule of CLAUDE.md for checks, where a 1 is the best roll.
 
+## When a fight starts (once)
+In one Bash call: each enemy's numbers from the module's own block (or `gm-rules.sh`), then the tracker, heroes included: `gm-combat.sh add-enemy "Khaasta" 16 --ac 5 --count 3 --stats "THAC0 17, weapon +1 and bite 1d6, morale 11; saves as fighter 4"`, `gm-combat.sh add-enemy "<hero>" 30 --ac 2 --side party`. Then use what the tracker prints and don't look the numbers up again. Every attack goes through `gm-adnd2e.sh attack`, never `dice.py`. A hero's hit points are kept on the sheet, not in the tracker.
+
 ## A round (one minute; a turn is ten rounds)
 1. **Declare** first, both sides: spells above all. Decide the monsters' actions before the player speaks.
 2. **Initiative**, new every round: 1d10 + modifier, **lowest acts first**, ties at the same time. Weapon speed (− its magic bonus), casting time, natural weapons by size (S and M 3, L 6, H 9, G 12), potion 4, ring, wand or misc. item 3, breath 1, innate ability 3. Situation: hasted −2, slowed +2, higher ground −1, set against a charge −2, slippery +2, hindered +3. For a quick fight one die a side is the standard rule.

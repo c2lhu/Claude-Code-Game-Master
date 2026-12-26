@@ -62,6 +62,14 @@ def test_power_attack_two_handed_factor_is_a_house_rule():
     assert d35.power_attack_bonus(5, 1, 1.5) == 5
 
 
+def test_charge_multiplier_adds_to_the_critical_the_35_way():
+    # valorous charge: weapon damage twice, sneak attack once
+    assert d35.attack_routine([9], 10, "1d10+25", times=2, extra="1d6", rng=Dice(10, 4, 6, 3))["damage"] == 29 + 31 + 3
+    # with a x2 critical: three times, not four
+    r = d35.attack_routine([9], 10, "10", 18, 2, times=2, rng=Dice(19, 15))
+    assert r["attacks"][0]["critical"] and r["damage"] == 30
+
+
 def test_saves_have_automatic_results():
     assert d35.saving_throw(-20, 15, Dice(20))["success"]
     assert not d35.saving_throw(40, 15, Dice(1))["success"]
