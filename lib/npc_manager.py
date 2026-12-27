@@ -607,7 +607,12 @@ class NPCManager(EntityManager):
         npcs[name]['character_sheet']['xp'] = new_xp
 
         if self._save_entities(self.npcs_file, npcs):
-            print(f"[SUCCESS] {name} XP: {old_xp} → {new_xp}")
+            from world_kit import WorldKit
+            share = ""
+            if WorldKit(self._kit_base).edition().get('xp_by_class'):
+                from adnd2e import level_share
+                share = level_share(sheet, amount)
+            print(f"[SUCCESS] {name} XP: {old_xp} → {new_xp}{f' ({share})' if share else ''}")
             return True
         return False
 

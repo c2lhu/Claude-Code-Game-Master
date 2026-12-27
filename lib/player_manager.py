@@ -307,6 +307,17 @@ class PlayerManager(EntityManager):
 
         return result
 
+    def award_individual_xp(self, name: str, amount: int) -> Dict[str, Any]:
+        """A personal award (`--solo`); AD&D also says how much of a level it is."""
+        before = self._load_character(name) or {}
+        result = self.award_xp(name, amount)
+        if result.get('success') and self.world_kit().edition().get('xp_by_class'):
+            from adnd2e import level_share
+            share = level_share(before, amount)
+            if share:
+                print(f"That award is {share}")
+        return result
+
     def award_party_xp(self, name: str, amount: int) -> Dict[str, Any]:
         """Award each share of an encounter: the hero's, and the same to every party
         member, who levels on their own table. Only D&D editions share XP this way;
@@ -438,6 +449,10 @@ class PlayerManager(EntityManager):
         model (XP for level kits, milestone for milestone kits) and any kit-defined
         follower currency. Reuses award_xp so LEVEL_UP detection still fires.
         """
+        if self.world_kit().house_rules().get('spectacle_xp') is False:
+            print("[ERROR] no spectacle XP at this table. "
+                  "See Experience in the rules skill")
+            return {'success': False}
         import game_core
         char = self._load_character(name)
         if not char:
@@ -1368,7 +1383,7 @@ def main():
             print(f"[ERROR] Invalid XP amount: {args.amount}")
             sys.exit(1)
 
-        result = (manager.award_xp if args.solo else manager.award_party_xp)(args.name, amount)
+        result = (manager.award_individual_xp if args.solo else manager.award_party_xp)(args.name, amount)
         if not result.get('success'):
             sys.exit(1)
 

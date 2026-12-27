@@ -99,3 +99,21 @@ def test_note_wrapper_fix(dcc_world):
     r = _tool(dcc_world, "gm-note.sh", "fix", "bridge is", "The bridge stands.")
     assert r.returncode == 0 and "Replaced in plot" in r.stdout
     assert _tool(dcc_world, "gm-note.sh", "fix", "only two").returncode != 0
+
+
+def test_adnd_personal_awards_show_their_share_of_a_level(party, dcc_world, capsys):
+    pm = party(kit="adnd2e", hero={"class": "Thief", "level": 1, "xp": 0}, Pip={"class": "Fighter", "level": 1, "xp": 0})
+    assert pm.award_individual_xp("Hero", 200)["current_xp"] == 200     # the book's thief award, in full
+    assert "16% of a level" in capsys.readouterr().out
+    assert pm.award_individual_xp("Hero", -40)["current_xp"] == 160
+    assert "of a level" not in capsys.readouterr().out
+    assert not pm.award_spectacle("Hero", "minor", "a flourish")["success"]
+    r = _tool(dcc_world, "gm-npc.sh", "xp", "Pip", "+200")
+    assert r.returncode == 0 and "0 → 200 (10% of a level)" in r.stdout
+
+
+def test_other_editions_keep_spectacle_and_say_nothing(party, capsys):
+    pm = party(Same={"level": 8, "xp": 0})
+    assert pm.award_individual_xp("Hero", 5000)["success"]
+    assert "of a level" not in capsys.readouterr().out
+    assert pm.award_spectacle("Hero", "minor", "a flourish")["success"]

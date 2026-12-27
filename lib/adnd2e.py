@@ -91,6 +91,9 @@ _CON = {1: (-3, -3), 2: (-2, -2), 3: (-2, -2), 4: (-1, -1), 5: (-1, -1), 6: (-1,
         16: (2, 2), 17: (2, 3), 18: (2, 4), 19: (2, 5), 20: (2, 5), 21: (2, 6), 22: (2, 6),
         23: (2, 6), 24: (2, 7), 25: (2, 7)}
 
+# score -> System Shock %
+_SHOCK = [0, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 88, 90, 95, 97] + [99] * 7 + [100]
+
 THIEF_SKILLS = ["pick pockets", "open locks", "find/remove traps", "move silently",
                 "hide in shadows", "detect noise", "climb walls", "read languages"]
 _THIEF_BASE = (15, 10, 5, 10, 5, 15, 60, 0)
@@ -133,6 +136,18 @@ def multiclass(char: Dict[str, Any]) -> Optional[Dict[str, Dict[str, int]]]:
         out[cls] = {"level": int(known.get("level") or (written[0] if written else char.get("level", 1))),
                     "xp": int(known.get("xp", total // len(bare)))}
     return out
+
+
+def level_share(sheet: Dict[str, Any], amount: int) -> str:
+    """'16% of a level': what a personal award is worth, so whoever gives it sees the pace."""
+    classes = multiclass(sheet) or {re.sub(r"\s*\d+$", "", str(sheet.get("class", "")).strip().lower()):
+                                    {"level": int(sheet.get("level") or 1)}}
+    span = 0
+    for name, c in classes.items():
+        table, level = xp_thresholds(name) or [], c["level"]
+        if level <= len(table):
+            span += table[level - 1] - (table[level - 2] if level > 1 else 0)
+    return f"{amount * 100 / span:.0f}% of a level" if span and amount > 0 else ""
 
 
 def award_multiclass(classes: Dict[str, Dict[str, int]], amount: int) -> Dict[str, Any]:
@@ -280,6 +295,13 @@ def initiative(entries: List[Tuple[str, int]], rng: Any = random) -> List[Dict[s
 
 
 # ---------------------------------------------------------------- characters
+_BARD_BASE = (10, 0, 0, 0, 0, 20, 50, 5)   # Table 33: a bard has only these four
+# Table 34: weapon slots at 1st level, levels per new one, unskilled penalty; the same for nonweapon
+_SLOTS = {"warrior": (4, 3, -2, 3, 3), "priest": (2, 4, -3, 4, 3),
+          "wizard": (1, 6, -5, 4, 3), "rogue": (2, 4, -3, 3, 4)}
+# Table 4: number of languages = extra nonweapon slots when proficiencies are used
+_LANGUAGES = [0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20]
+
 
 def parse_strength(text: str) -> Tuple[int, int]:
     """'18/76' -> (18, 76); '18/00' is 100."""
@@ -316,6 +338,11 @@ def build(levels: str, abilities: Dict[str, str], specialist: bool = False) -> D
         xp[name] = {"at": table[level - 2] if 1 < level <= len(table) + 1 else 0 if level == 1 else None,
                     "next": table[level - 1] if level <= len(table) else None}
     rows = [saves(name, level) for name, level in parsed]
+    slots = [(_SLOTS[CLASSES[name][0]], level) for name, level in parsed]
+    proficiencies = {   # several classes: the best line of each
+        "weapon": max(s[0] + lvl // s[1] for s, lvl in slots), "penalty": max(s[2] for s, _ in slots),
+        "nonweapon": max(s[3] + lvl // s[4] for s, lvl in slots),
+        "intelligence": _LANGUAGES[max(0, min(25, int(abilities["int"])))] if "int" in abilities else None}
     # Table 15, or Table 35 for a specialist's melee weapon.
     rate = 0 if not warrior else 1 + (warrior >= 7) + (warrior >= 13)
     attacks = ["1", "1", "3/2", "2", "5/2"][min(rate + (1 if specialist and warrior else 0), 4)]
@@ -324,18 +351,136 @@ def build(levels: str, abilities: Dict[str, str], specialist: bool = False) -> D
         "saves": {k: min(r[k] for r in rows) for k in SAVE_KINDS},
         "hp_average": int(hp / len(parsed)), "attacks_per_round": attacks,
         "strength": {"hit": hit, "damage": damage}, "dexterity": {"missile": missile, "ac": ac}, "xp": xp,
+        "proficiencies": proficiencies,
+        "system_shock": _SHOCK[max(0, min(25, con))],
     }
 
 
-def thief_skills(dex: int, race: str = "human", armor: str = "leather") -> Dict[str, int]:
-    """Starting percentages before the player's own points (60 at 1st level, 30 a
-    level after; 95 is the ceiling)."""
+def roll_hp(cls: str, con: int = 10, reroll_percent: int = 0, rng: Any = random) -> Dict[str, Any]:
+    """One level's Hit Die. A die in its lowest `reroll_percent` (30: 1-3 on a d10, 1 on
+    a d4) is rolled again until it is higher."""
+    if cls.lower() not in CLASSES:
+        raise ValueError(f"class: {', '.join(CLASSES)}")
+    group, die = CLASSES[cls.lower()][:2]
+    low = min(die - 1, die * reroll_percent // 100)
+    rolls = [rng.randint(1, die)]
+    while rolls[-1] <= low:
+        rolls.append(rng.randint(1, die))
+    bonus = _CON.get(con, (0, 0))[1 if group == "warrior" else 0]
+    return {"die": die, "rolls": rolls, "bonus": bonus, "hp": max(1, rolls[-1] + bonus)}
+
+
+# Table 58 by modified attack roll, "less than 1" first: punch, damage, % KO, wrestling (* = hold)
+_BRAWL = [("haymaker", 2, 25, "bear hug*"), ("wild swing", 0, 2, "leg twist"), ("uppercut", 2, 15, "headlock*"),
+          ("hook", 2, 12, "gouge"), ("rabbit punch", 2, 5, "arm lock*"), ("glancing blow", 1, 3, "kick"),
+          ("jab", 2, 8, "gouge"), ("combination", 2, 10, "throw"), ("uppercut", 1, 9, "headlock*"),
+          ("combination", 1, 10, "leg lock*"), ("glancing blow", 1, 3, "elbow smash"), ("hook", 2, 10, "gouge"),
+          ("kidney punch", 1, 5, "throw"), ("hook", 2, 9, "leg lock"), ("uppercut", 1, 8, "leg twist"),
+          ("jab", 2, 6, "arm lock*"), ("glancing blow", 1, 2, "elbow smash"), ("kidney punch", 1, 5, "trip"),
+          ("rabbit punch", 1, 3, "kick"), ("wild swing", 0, 1, "arm twist"), ("haymaker", 2, 10, "bear hug*")]
+# Table 59: the highest 2d10 total that still gives each reaction
+_REACTIONS = {
+    "friendly": [(7, "friendly"), (11, "indifferent"), (15, "cautious"), (18, "threatening")],
+    "indifferent": [(6, "friendly"), (11, "indifferent"), (14, "cautious"), (18, "threatening")],
+    "threatening": [(3, "friendly"), (9, "cautious"), (15, "threatening")],
+    "hostile": [(5, "flight"), (8, "cautious"), (12, "threatening")]}
+# Table 112: level difference up to -> % that a failed scroll only fizzles
+_FIZZLE = [(3, 95), (6, 85), (9, 75), (12, 65), (15, 50)]
+_SIZE_SHARE = {"S": 1, "M": 2, "L": 4, "H": 8, "G": 12}   # firing into a melee, in halves
+_PARTS = {
+    "head": "one of (1d6): 1 blind (attackers +4), 2 deaf, 3 dizzy (Dexterity checks -4), 4 knocked down, "
+            "5 blind and deaf, 6 dizzy and down",
+    "arm": "drops what it holds; a shield on it gives no AC",
+    "leg": "Dexterity check or falls; movement 1/4",
+    "stun": "movement halved, attackers +2"}
+
+
+def brawl(kind: str, thac0_value: int, ac: int, hit: int = 0, bonus: int = 0, rng: Any = random) -> Dict[str, Any]:
+    """Punching or wrestling. Even a very low roll can hit here (PHB), so 1 is no automatic miss."""
+    die = rng.randint(1, 20)
+    total = die + hit
+    out = {"die": die, "total": total, "need": thac0_value - ac, "hit": die == 20 or total >= thac0_value - ac}
+    if out["hit"]:
+        blow, damage, ko, hold = _BRAWL[max(0, min(20, total))]
+        if kind == "wrestle":
+            out.update(result=hold.rstrip("*"), hold=hold.endswith("*"))
+        else:
+            roll = rng.randint(1, 100)
+            out.update(result=blow, damage=max(0, damage + bonus) if damage else 0,
+                       ko_chance=ko, ko_roll=roll, ko=roll <= ko)
+    return out
+
+
+def reaction(stance: str, charisma: int = 0, rng: Any = random) -> Dict[str, Any]:
+    """2d10, low is friendly, so a good Reaction Adjustment is taken off the roll."""
+    dice = [rng.randint(1, 10), rng.randint(1, 10)]
+    total = sum(dice) - charisma
+    return {"dice": dice, "total": total,
+            "reaction": next((name for top, name in _REACTIONS[stance] if total <= top), "hostile")}
+
+
+def scroll(level: int, needs: int, rng: Any = random) -> Dict[str, Any]:
+    """A scroll whose spell the reader is too low in level to cast."""
+    gap = max(0, needs - level)
+    out: Dict[str, Any] = {"chance_of_failure": min(100, gap * 5), "result": "works"}
+    if gap:
+        out["roll"] = rng.randint(1, 100)
+        if out["roll"] <= out["chance_of_failure"]:
+            fizzle = next((pct for top, pct in _FIZZLE if gap <= top), 30)
+            out["second_roll"] = rng.randint(1, 100)
+            out["result"] = "fizzles" if out["second_roll"] <= fizzle else "reverse or harmful effect"
+    return out
+
+
+def into_melee(figures: List[Tuple[str, str]], rng: Any = random) -> Dict[str, Any]:
+    """Whom a missile fired into a melee goes at, weighted by size."""
+    if any(size.upper() not in _SIZE_SHARE for _, size in figures):
+        raise ValueError('write each as "Name:M", sizes S, M, L, H, G')
+    shares = [_SIZE_SHARE[size.upper()] for _, size in figures]
+    roll, left = rng.randint(1, sum(shares)), 0
+    for (name, _), share in zip(figures, shares):
+        left += share
+        if roll <= left:
+            return {"target": name, "roll": roll, "of": sum(shares)}
+    raise AssertionError("unreachable")
+
+
+def called_shot(max_hp: int, damage: int, part: str) -> Dict[str, Any]:
+    """Numbed at 25% of full hit points in one blow, useless at 50% (CFH)."""
+    numbed, useless = max(1, (max_hp + 2) // 4), max(2, (max_hp + 1) // 2)
+    state = "useless" if damage >= useless else "numbed" if damage >= numbed else "unhurt"
+    return {"numbed_at": numbed, "useless_at": useless, "state": state,
+            "effect": _PARTS[part] if state != "unhurt" else ""}
+
+
+def thief_skills(dex: int, race: str = "human", armor: str = "leather",
+                 cls: str = "thief") -> Dict[str, int]:
+    """Starting percentages before the player's own points (thief: 60 at 1st level, 30 a
+    level after; bard: 20 and 15; 95 is the ceiling)."""
     race, armor = race.lower(), armor.lower()
     if race not in _THIEF_RACE or armor not in _THIEF_ARMOR:
         raise ValueError(f"race: {', '.join(_THIEF_RACE)}; armor: {', '.join(_THIEF_ARMOR)}")
     by_dex = _THIEF_DEX.get(max(9, min(19, dex)), (0,) * 5) + (0,) * 3
-    return {skill: base + r + d + a for skill, base, r, d, a in
-            zip(THIEF_SKILLS, _THIEF_BASE, _THIEF_RACE[race], by_dex, _THIEF_ARMOR[armor])}
+    bases = _BARD_BASE if cls == "bard" else _THIEF_BASE
+    return {skill: max(0, base + r + d + a) for skill, base, r, d, a in
+            zip(THIEF_SKILLS, bases, _THIEF_RACE[race], by_dex, _THIEF_ARMOR[armor])
+            if base or cls != "bard"}
+
+
+def sheet_gaps(sheet: Dict[str, Any], proficiencies: bool = True) -> List[str]:
+    """What a finished 2e sheet still lacks. `proficiencies` is off for a table that plays
+    without that optional rule."""
+    classes = {c.strip().lower() for c in re.split(r"[/,]", str(sheet.get("class", "")))}
+    if not classes & set(CLASSES):
+        return []
+    text = " ".join(map(str, sheet.get("features") or [])).lower()
+    gaps = []
+    if proficiencies:
+        gaps += [field.replace("_", " ") for field in ("weapon_proficiencies", "nonweapon_proficiencies")
+                 if not sheet.get(field)]
+    if classes & {"thief", "bard"} and not sheet.get("thief_skills") and "thief skills" not in text:
+        gaps.append("thief skills")
+    return gaps
 
 
 # ---------------------------------------------------------------- command line
@@ -368,7 +513,9 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     p = sub.add_parser("attack")
     p.add_argument("--thac0", type=int, required=True, help="with Strength, magic and skill already in it")
-    p.add_argument("--ac", type=int, required=True)
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--vs", metavar="NAME", help="target in the tracked fight; its AC is used and never printed")
+    target.add_argument("--ac", type=int, help="only outside a tracked fight")
     p.add_argument("--dmg", required=True)
     p.add_argument("--hit", type=int, default=0, help="situational bonus to the roll")
     p.add_argument("--attacks", type=int, default=1, help="this round (3/2 = 1, then 2)")
@@ -385,15 +532,36 @@ def main():
     p = sub.add_parser("build")
     p.add_argument("levels"); p.add_argument("--abilities", default="", help="str=18/76,dex=16,con=15")
     p.add_argument("--specialist", action="store_true", help="specialized in the melee weapon")
+    p = sub.add_parser("hp"); p.add_argument("cls", metavar="class", help="one level's Hit Die")
+    p.add_argument("--con", type=int, default=10)
     p = sub.add_parser("thief")
     p.add_argument("--dex", type=int, required=True)
     p.add_argument("--race", default="human"); p.add_argument("--armor", default="leather")
+    p.add_argument("--class", dest="cls", choices=["thief", "bard"], default="thief")
+    p = sub.add_parser("brawl"); p.add_argument("kind", choices=["punch", "wrestle"])
+    p.add_argument("--thac0", type=int, required=True, help="the class's, without Strength")
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--vs", metavar="NAME", help="target in the tracked fight; its AC is used and never printed")
+    target.add_argument("--ac", type=int, help="only outside a tracked fight")
+    p.add_argument("--hit", type=int, default=0, help="Strength and situation")
+    p.add_argument("--dmg", type=int, default=0, help="Strength damage bonus")
+    p = sub.add_parser("reaction"); p.add_argument("stance", choices=list(_REACTIONS), help="how the party behaves")
+    p.add_argument("--charisma", type=int, default=0, help="the speaker's Reaction Adjustment")
+    p = sub.add_parser("scroll"); p.add_argument("--level", type=int, required=True)
+    p.add_argument("--needs", type=int, required=True, help="class level at which the spell can be cast")
+    p = sub.add_parser("into-melee"); p.add_argument("who", nargs="+", help='"Name:M"')
+    p = sub.add_parser("called"); p.add_argument("--max-hp", type=int, required=True)
+    p.add_argument("--dmg", type=int, required=True); p.add_argument("--at", choices=list(_PARTS), required=True)
     p = sub.add_parser("monster"); p.add_argument("hd", help="hit dice, for a creature with no THAC0 given")
 
     json_mode = wants_json()
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
     try:
         lines = []
+        hidden = getattr(args, "vs", None) if args.action in ("attack", "brawl") else None
+        if hidden:
+            from combat_manager import CombatManager
+            args.ac = CombatManager().armor_class(hidden)
         if args.action == "attack":
             rule = args.natural_20 or str(_house_rules().get("natural_20", "none"))
             out = attack(args.thac0, args.ac, args.dmg, args.hit, args.attacks, args.mult, rule)
@@ -401,7 +569,8 @@ def main():
                 roll_text = f"{a['die']}{args.hit:+d} = {a['total']}" if args.hit else f"{a['die']}"
                 result = f"✓ → {a['damage']}" if a["hit"] else "✗"
                 natural = " (natural 20)" if a["die"] == 20 else " (natural 1)" if a["die"] == 1 else ""
-                lines.append(f"🎲 {roll_text}{natural}, needs {out['need']} (THAC0 {args.thac0}, AC {args.ac}): {result}")
+                against = f" at {hidden}" if hidden else f", needs {out['need']} (THAC0 {args.thac0}, AC {args.ac})"
+                lines.append(f"🎲 {roll_text}{natural}{against}: {result}")
             lines.append(f"Total: {out['hits']} hit(s), {out['damage']} damage")
         elif args.action == "save":
             kind = _SAVE_ALIASES.get(args.vs.lower())
@@ -437,19 +606,57 @@ def main():
             scores = {k.strip().lower(): v.strip() for k, _, v in
                       (part.partition("=") for part in args.abilities.split(",") if part)}
             out = build(args.levels, scores, args.specialist)
-            s, st, dx = out["saves"], out["strength"], out["dexterity"]
+            s, st, dx, pr = out["saves"], out["strength"], out["dexterity"], out["proficiencies"]
             xp = "; ".join(f"{n} next level at " + (f"{v['next']:,}" if v["next"] else "(past the table)")
                            for n, v in out["xp"].items())
             lines = [f"THAC0 {out['thac0']} | attacks/round {out['attacks_per_round']} | HP {out['hp_average']} (average)",
                      f"Saves: death {s['death']}, wand {s['wand']}, petrification {s['petrification']}, "
                      f"breath {s['breath']}, spell {s['spell']}",
                      f"Strength {st['hit']:+d} hit {st['damage']:+d} damage | Dexterity {dx['missile']:+d} missile, "
-                     f"{dx['ac']:+d} AC | XP: {xp}",
+                     f"{dx['ac']:+d} AC | System Shock {out['system_shock']}% | XP: {xp}",
+                     f"Proficiency slots: weapon {pr['weapon']} (untrained {pr['penalty']}, related weapon {pr['penalty'] // 2}), nonweapon {pr['nonweapon']}"
+                     + (" + Intelligence bonus (give int=)" if pr["intelligence"] is None else
+                        f" + {pr['intelligence']} for Intelligence (languages or nonweapon)"),
                      "Not included: race, magic, specialization bonus (+1 hit, +2 damage)"]
+        elif args.action == "hp":
+            out = roll_hp(args.cls, args.con, int(_house_rules().get("hp_reroll_percent") or 0))
+            lines = [f"🎲 d{out['die']}: {', again: '.join(map(str, out['rolls']))} {out['bonus']:+d} = {out['hp']} HP"]
+        elif args.action == "brawl":
+            out = brawl(args.kind, args.thac0, args.ac, args.hit, args.dmg)
+            text = "✗"
+            if out["hit"]:
+                text = f"✓ {out['result']}"
+                if args.kind == "punch":
+                    text += (f", {out['damage']} damage (25% real); KO {out['ko_roll']}%, needs {out['ko_chance']} "
+                             f"or less {'✓ stunned 1d10 rounds' if out['ko'] else '✗'}")
+                elif out["hold"]:
+                    text += " (a hold: lasts until broken)"
+            total = f"{args.hit:+d} = {out['total']}" if args.hit else ""
+            against = f" at {hidden}" if hidden else f", needs {out['need']}"
+            lines = [f"🎲 {out['die']}{total}{against}: {text}"]
+        elif args.action == "reaction":
+            out = reaction(args.stance, args.charisma)
+            lines = [f"🎲 {out['dice'][0]}+{out['dice'][1]}"
+                     + (f"{-args.charisma:+d}" if args.charisma else "") + f" = {out['total']}: {out['reaction']}"]
+        elif args.action == "scroll":
+            out = scroll(args.level, args.needs)
+            lines = [f"🎲 failure {out['chance_of_failure']}%"
+                     + (f", rolled {out['roll']}" if "roll" in out else "")
+                     + (f", then {out['second_roll']}" if "second_roll" in out else "") + f": {out['result']}"]
+        elif args.action == "into-melee":
+            out = into_melee([_named(w) for w in args.who])
+            lines = [f"🎲 {out['roll']} of {out['of']}: the shot goes at {out['target']}"]
+        elif args.action == "called":
+            out = called_shot(args.max_hp, args.dmg, args.at)
+            how_long = {"numbed": " until next round", "useless": " for the fight"}.get(out["state"], "")
+            lines = [f"{args.at}: {out['state']}{how_long} (numbed at {out['numbed_at']}, useless at {out['useless_at']})"
+                     + (f": {out['effect']}" if out["effect"] else "")]
         elif args.action == "thief":
-            out = thief_skills(args.dex, args.race, args.armor)
+            out = thief_skills(args.dex, args.race, args.armor, args.cls)
+            points = (20, 15) if args.cls == "bard" else (60, 30)
             lines = [", ".join(f"{k} {v}%" for k, v in out.items()),
-                     "Then the player adds 60 points (30 at most in one skill), 30 more each level (15 at most)."]
+                     f"Then the player adds {points[0]} points, {points[1]} more each level"
+                     + (" (thief: at most 30 in one skill at first, 15 a level after)." if args.cls == "thief" else ".")]
         else:
             out = {"thac0": monster_thac0(args.hd),
                    "saves": {k: saves("warrior", monster_save_level(args.hd, k))[k] for k in SAVE_KINDS}}

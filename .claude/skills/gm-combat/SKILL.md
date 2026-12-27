@@ -12,7 +12,7 @@ Persist combat with `bash tools/gm-combat.sh` (start/add-enemy/hp/condition/next
 ## Flow
 1. Get enemy stats (`features/dnd-api/monsters/dnd_monster.py "[creature]" --combat` or quick: AC 13, HP 15, +3, 1d6+1).
 2. Initiative: `uv run python lib/dice.py "Name: 1d20+[dex]" "Name: 1d20+[dex]"` (all combatants in one command); order high→low.
-3. Each turn: attack `1d20+bonus` vs AC; on hit roll damage; update HP via `gm-combat.sh hp`.
+3. Each turn: attack `1d20+bonus` vs AC (never print an enemy's AC); on hit roll damage; update HP via `gm-combat.sh hp`.
 4. Resolution: award XP, handle loot (persist BEFORE narrating), advance time.
 
 ## XP by Challenge Rating

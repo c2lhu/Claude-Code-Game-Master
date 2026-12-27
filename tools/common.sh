@@ -2,6 +2,12 @@
 # common.sh - Common utilities and environment setup for all GM tools
 # This file should be sourced by all other scripts: source "$(dirname "$0")/common.sh"
 
+# uv installs itself here, but an editor in a sandbox (Flatpak VSCodium) starts shells
+# without it on PATH; the fallback below would then be a python3 without our packages.
+if ! command -v uv >/dev/null 2>&1 && [ -x "$HOME/.local/bin/uv" ]; then
+    export PATH="$HOME/.local/bin:$PATH"
+fi
+
 # Detect Python executable - prefer uv, fallback to python3/python
 find_python() {
     # Try to find uv first

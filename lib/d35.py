@@ -264,10 +264,10 @@ def _house_rules() -> Dict[str, Any]:
         return {}
 
 
-def _show_attack(r: Dict[str, Any]) -> str:
+def _show_attack(r: Dict[str, Any], hidden: str = "") -> str:
     lines = []
     for a in r["attacks"]:
-        line = f"🎲 {a['die']}{a['bonus']:+d} = {a['total']} vs AC {r['ac']}: "
+        line = f"🎲 {a['die']}{a['bonus']:+d} = {a['total']} " + (f"at {hidden}: " if hidden else f"vs AC {r['ac']}: ")
         if a["concealed"]:
             line += "✗ lost to concealment"
         elif not a["hit"]:
@@ -292,7 +292,9 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     p = sub.add_parser("attack")
     p.add_argument("--bonus", required=True, help="+9 or +9/+4")
-    p.add_argument("--ac", type=int, required=True)
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--vs", metavar="NAME", help="target in the tracked fight; its AC is used and never printed")
+    target.add_argument("--ac", type=int, help="only outside a tracked fight")
     p.add_argument("--dmg", required=True)
     p.add_argument("--crit", default="20/x2")
     p.add_argument("--extra", help="dice not multiplied on a critical (sneak attack, flaming)")
@@ -332,6 +334,9 @@ def main():
     args = parser.parse_args(argv)
     try:
         if args.action == "attack":
+            if args.vs:
+                from combat_manager import CombatManager
+                args.ac = CombatManager().armor_class(args.vs)
             low, mult = parse_crit(args.crit)
             bonuses, damage = parse_bonuses(args.bonus), args.dmg
             if args.pa:
@@ -341,7 +346,7 @@ def main():
                           else power_attack_bonus(args.pa, args.hands, factor))
                 damage += f"+{gained}"
             out = attack_routine(bonuses, args.ac, damage, low, mult, args.extra, args.dr, args.miss, args.times)
-            text = _show_attack(out)
+            text = _show_attack(out, args.vs or "")
         elif args.action == "save":
             out, lines = [], []
             for name, bonus in map(parse_named, args.who):

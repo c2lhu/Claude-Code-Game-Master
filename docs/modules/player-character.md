@@ -109,6 +109,11 @@ thing that writes the object, because that call is an explicit grant.
 the level-up ceremony. Changing their wording breaks the routing described in
 [lean core and skill routing](../conventions/lean-core-and-skill-routing.md).
 
+## AD&D 2e: no spectacle XP, and personal awards show their weight
+
+The preset's house rule `spectacle_xp: false` refuses `award`. `xp --solo` and `gm-npc.sh xp`
+print what share of a level the award is; nothing is capped, since DMG Table 34 awards can be large.
+
 ## Spectacle awards route back through `award_xp`
 
 `award_spectacle` computes amounts via `game_core.spectacle_award`, then — for XP-based

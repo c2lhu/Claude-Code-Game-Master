@@ -27,7 +27,8 @@ wrapper is what supplies the campaign resolution below.
 
 Every wrapper sources it, and inherits:
 
-- **`PYTHON_CMD`** — `uv run python` if `uv` is on PATH, else `python3`, else `python`.
+- **`PYTHON_CMD`** — `uv run python` if `uv` is on PATH or in `~/.local/bin` (which a
+  sandboxed editor such as Flatpak VSCodium leaves off PATH), else `python3`, else `python`.
   This is why project instructions say never to call bare `python`: the wrapper already
   chose, and choosing differently skips the venv.
 - **Path anchoring** — `PROJECT_ROOT` is derived from the script's own location, and

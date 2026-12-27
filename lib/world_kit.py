@@ -186,11 +186,12 @@ class WorldKit:
 
     def house_rules(self) -> Dict[str, Any]:
         """Table rulings that change the printed rules: free-text `notes` plus
-        named values a calculator reads (d35: `power_attack_two_handed`)."""
+        named values a calculator reads (d35: `power_attack_two_handed`). The edition's
+        standing rules come first; the campaign's own replace them key by key."""
         raw = self.ruleset.get("house_rules")
         if isinstance(raw, list):
-            return {"notes": [str(n) for n in raw]}
-        return raw if isinstance(raw, dict) else {}
+            raw = {"notes": [str(n) for n in raw]}
+        return {**self.edition().get("house_rules", {}), **(raw if isinstance(raw, dict) else {})}
 
     def systems(self) -> List[Dict[str, Any]]:
         """Executable signature-system primitives instantiated by this kit.

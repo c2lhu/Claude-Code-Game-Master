@@ -42,6 +42,35 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
                       "enemies_die_at_zero": True},
         "initiative": "low",          # lowest acts first, rolled again every round
         "xp_by_class": True,          # adnd2e.xp_thresholds
+        # The table's standing rules, printed in the KIT block of every campaign. A campaign
+        # changes one by setting the same key in its ruleset.json (false = by the book).
+        "house_rules": {
+            "excluded_sources": ["Player's Option", "Dragon Magazine"],   # wiki2e leaves these out
+            "hp_reroll_percent": 30,                                      # adnd2e.roll_hp
+            "spectacle_xp": False,
+            "massive_damage": "50+ from a single attack: System Shock roll (Constitution) or die, "
+                              "in place of the save vs death",
+            "initiative": "one roll per combatant, weapon speed always counts",
+            "multiple_attacks": "all of a creature's attacks come together, on its own initiative",
+            "called_shots": "declared before initiative: +1 initiative, -4 to hit (head, stun points -8); "
+                            "25% of full HP in one blow numbs the part, 50% makes it useless for the fight; "
+                            "realistic: a hit can also maim or kill outright, judged by the situation",
+            "combat_maneuvers": "Complete Fighter's Handbook, open to everyone, each costs one attack",
+            "optional_rules": "all of skill gm-adnd2e, table-rules.md: read it with the skill",
+            "casting": "strict: declared before initiative, voice and both hands free, standing still, "
+                       "target in sight, no Dexterity bonus to AC; hit or failed save before it goes off = spell lost",
+            "learning_spells": "none come with a level: a wizard finds each one and rolls Chance to Learn",
+            "material_components": "assumed at hand; only costly or rare ones are tracked and paid for",
+            "magic_items": "low magic: never for sale, no buyers; found, earned or taken",
+            "race_level_limits": "DMG table 7 + table 8 bonus for a high prime requisite; "
+                                 "beyond that, double XP per level",
+            "xp_awards": "at every 8-hour rest: the monsters' listed XP, divided by the party, for real threats "
+                         "overcome since the last one, plus individual class awards by DMG Table 34; "
+                         "a level takes 3 to 6 sessions",
+            "encumbrance": "gear by common sense; the weight of coins only in extreme amounts",
+            "distance_and_movement": "loose: near, far, a round away; no counting of feet; day marches and chases by table-rules.md",
+            "weapon_type_vs_armor": "not used",
+        },
         "sheet_fields": ["thac0", "str_percent", "classes", "attacks_per_round", "movement",
                          "weapon_proficiencies", "nonweapon_proficiencies", "thief_skills"],
     },

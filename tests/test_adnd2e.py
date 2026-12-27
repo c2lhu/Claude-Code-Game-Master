@@ -1,5 +1,6 @@
 """AD&D 2e edition: calculator, low-first initiative, Death's Door, per-class XP."""
 
+import sys
 import json
 from pathlib import Path
 
@@ -101,6 +102,21 @@ def test_thief_skills():
     assert (s["pick pockets"], s["open locks"], s["hide in shadows"], s["climb walls"]) == (30, 15, 25, 70)
 
 
+def test_proficiency_slots_and_bard_skills():
+    slots = lambda cls, i: adnd2e.build(cls, {"int": i})["proficiencies"]
+    assert slots("thief 1", "13") == {"weapon": 2, "penalty": -3, "nonweapon": 3, "intelligence": 3}
+    assert slots("fighter 6", "11") == {"weapon": 6, "penalty": -2, "nonweapon": 5, "intelligence": 2}
+    assert adnd2e.thief_skills(16, "half-elf", "leather", "bard") == {
+        "pick pockets": 20, "detect noise": 20, "climb walls": 50, "read languages": 5}
+
+
+def test_sheet_gaps():
+    assert adnd2e.sheet_gaps({"class": "Bard"}) == [
+        "weapon proficiencies", "nonweapon proficiencies", "thief skills"]
+    assert adnd2e.sheet_gaps({"class": "Fighter/Thief", "features": ["Thief skills: Hide 40"]}, False) == []
+    assert adnd2e.sheet_gaps({"class": "Astronaut"}) == []
+
+
 # --- kit wiring ---------------------------------------------------------------
 
 @pytest.fixture
@@ -199,3 +215,102 @@ def test_multiclass_starts_from_levels_written_in_the_class(world2e):
 def test_context_names_the_edition(world2e):
     ctx = SessionManager(world2e).get_full_context()
     assert "gm-adnd2e" in ctx and "resolution: THAC0" in ctx
+
+
+def test_context_names_unfinished_sheets(world2e):
+    from session_manager import SessionManager
+    done = {"weapon_proficiencies": ["dagger"], "nonweapon_proficiencies": {"tumbling": 19}}
+    unfinished = lambda: SessionManager(world2e).get_full_context().partition("UNFINISHED SHEETS")[2]
+    _, name = _sheet(world2e, **{"class": "Thief", "features": []}, **done)
+    assert f"\n{name}: thief skills\n" in unfinished()
+    assert "\nCarl: weapon proficiencies, nonweapon proficiencies\n" in unfinished()   # a companion
+    _sheet(world2e, thief_skills={"climb walls": 60})
+    assert f"\n{name}: " not in unfinished()
+
+
+def test_standing_rules_reach_every_campaign_and_yield_key_by_key(world2e):
+    from world_kit import WorldKit
+    from session_manager import SessionManager
+    ctx = SessionManager(world2e).get_full_context()
+    assert "house rule: called shots = declared before initiative" in ctx
+    assert "house rule: excluded sources = Player's Option, Dragon Magazine" in ctx
+    path = WorldKit(world2e).campaign_dir / "ruleset.json"
+    rules = json.loads(Path(path).read_text())
+    rules["house_rules"] = {"called_shots": False, "notes": ["Elves are blue"]}
+    Path(path).write_text(json.dumps(rules))
+    house = WorldKit(world2e).house_rules()
+    assert house["called_shots"] is False and house["notes"] == ["Elves are blue"]
+    assert house["hp_reroll_percent"] == 30
+
+
+def test_low_hit_dice_are_rolled_again():
+    class Rolls:
+        def __init__(self, *n): self.n = list(n)
+        def randint(self, a, b): return self.n.pop(0)
+    assert adnd2e.roll_hp("fighter", 16, 30, Rolls(3, 1, 4)) == {"die": 10, "rolls": [3, 1, 4], "bonus": 2, "hp": 6}
+    assert adnd2e.roll_hp("mage", 10, 30, Rolls(2))["hp"] == 2
+    assert adnd2e.roll_hp("thief", 10, 0, Rolls(1))["hp"] == 1
+    assert adnd2e.build("thief 1", {"con": "10"})["system_shock"] == 70
+    assert adnd2e.build("thief 1", {"con": "18"})["system_shock"] == 99
+
+
+class _Dice:
+    def __init__(self, *n): self.n = list(n)
+    def randint(self, a, b): return self.n.pop(0)
+
+
+def test_brawl_reads_the_modified_roll():
+    r = adnd2e.brawl("punch", 20, 8, 2, 1, _Dice(12, 8))      # 14: uppercut, 8% KO
+    assert (r["hit"], r["result"], r["damage"], r["ko"]) == (True, "uppercut", 2, True)
+    assert not adnd2e.brawl("punch", 20, 5, 0, 0, _Dice(14))["hit"]
+    w = adnd2e.brawl("wrestle", 20, 10, 0, 0, _Dice(20))
+    assert (w["result"], w["hold"]) == ("bear hug", True)
+    assert adnd2e.brawl("wrestle", 9, 10, -3, 0, _Dice(2))["result"] == "bear hug"   # below 1 still hits
+
+
+@pytest.mark.parametrize("stance,dice,charisma,expected", [
+    ("friendly", (3, 4), 0, "friendly"), ("indifferent", (3, 4), 0, "indifferent"),
+    ("threatening", (5, 4), 0, "cautious"), ("hostile", (2, 3), 0, "flight"), ("hostile", (6, 6), 0, "threatening"),
+    ("friendly", (10, 9), 0, "hostile"), ("indifferent", (8, 7), 7, "indifferent"), ("friendly", (4, 4), -3, "indifferent")])
+def test_reaction_table(stance, dice, charisma, expected):
+    assert adnd2e.reaction(stance, charisma, _Dice(*dice))["reaction"] == expected
+
+
+def test_scroll_above_level():
+    assert adnd2e.scroll(1, 18, _Dice(85, 30)) == {
+        "chance_of_failure": 85, "roll": 85, "second_roll": 30, "result": "fizzles"}
+    assert adnd2e.scroll(1, 18, _Dice(85, 31))["result"].startswith("reverse")
+    assert adnd2e.scroll(1, 18, _Dice(86))["result"] == "works"
+    assert adnd2e.scroll(5, 3, _Dice())["result"] == "works"
+
+
+def test_shot_into_a_melee_is_weighted_by_size():
+    crowd = [("Imp", "S"), ("Hero", "M"), ("Ogre", "L")]      # 1 + 2 + 4 halves
+    assert [adnd2e.into_melee(crowd, _Dice(n))["target"] for n in (1, 2, 3, 4, 7)] == \
+        ["Imp", "Hero", "Hero", "Ogre", "Ogre"]
+    with pytest.raises(ValueError):
+        adnd2e.into_melee([("Hero", "X")])
+
+
+def test_called_shot_numbs_and_disables():
+    assert [adnd2e.called_shot(10, d, "arm")["state"] for d in (2, 3, 4, 5)] == ["unhurt", "numbed", "numbed", "useless"]
+    assert adnd2e.called_shot(1, 1, "leg")["useless_at"] == 2
+
+
+def test_attack_on_a_tracked_target_never_prints_its_ac(world2e, monkeypatch, capsys):
+    import combat_manager
+    cm = CombatManager(world2e)
+    cm.start()
+    cm.add_combatant("Frog", 9, ac=7)
+    assert cm.armor_class("frog") == 7
+    cm.set_condition("Frog", "add", "Ward (+2 AC)")
+    assert cm.armor_class("Frog") == 5
+    monkeypatch.setattr(combat_manager, "CombatManager", lambda: cm)
+    for argv in (["attack", "--thac0", "19", "--vs", "Frog", "--dmg", "1d6"], ["brawl", "punch", "--thac0", "19", "--vs", "Frog"]):
+        monkeypatch.setattr(sys, "argv", ["adnd2e.py", *argv])
+        adnd2e.main()
+        out = capsys.readouterr().out
+        assert "at Frog" in out and "AC" not in out and "needs 14" not in out
+    monkeypatch.setattr(sys, "argv", ["adnd2e.py", "attack", "--thac0", "19", "--vs", "Nobody", "--dmg", "1d6"])
+    with pytest.raises(SystemExit):
+        adnd2e.main()

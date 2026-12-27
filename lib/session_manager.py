@@ -637,6 +637,7 @@ class SessionManager(EntityManager):
                 lines.append(f"house rule: {note}")
             for key, value in house.items():
                 if key != "notes":
+                    value = ", ".join(map(str, value)) if isinstance(value, list) else value
                     lines.append(f"house rule: {key.replace('_', ' ')} = {value}")
 
         # --- PRIMER (play pack: tonight's table, not the gazetteer) ---
@@ -937,6 +938,18 @@ class SessionManager(EntityManager):
         else:
             lines.append("(none)")
             lines.append("")
+
+        # A hero saved with an empty part of the sheet plays on without it, and nobody notices.
+        if kit is not None and kit.kit() == "adnd2e":
+            from adnd2e import sheet_gaps
+            optional = kit.house_rules().get("proficiencies", True)
+            sheets = [(char.get("name", "?"), char)] if char else []
+            sheets += [(n, d.get("character_sheet") or {}) for n, d in party.items()]
+            gaps = [f"{n}: {', '.join(g)}" for n, s in sheets if (g := sheet_gaps(s, optional))]
+            if gaps:
+                lines.append("--- UNFINISHED SHEETS (tell the player and fill these in, "
+                             "gm-adnd2e/characters.md) ---")
+                lines += gaps + [""]
 
         # --- Present NPCs (voices, inner life, and what they remember; never mutate) ---
         present_npcs = self._present_npcs(npcs, location, full=full)

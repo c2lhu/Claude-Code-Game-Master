@@ -150,3 +150,9 @@ def test_companion_waiting_for_a_level_up_is_marked(tmp_path):
     out = _hud(tmp_path, FULL, npcs={"Bram": {"is_party_member": True, "character_sheet": {
         "hp": {"current": 55, "max": 55}, "level_up_pending": True}}})
     assert "Party Bram 55/55 (level up!)" in out
+
+
+def test_party_names_skip_the_title(tmp_path):
+    member = {"is_party_member": True, "character_sheet": {"hp": {"current": 10, "max": 10}}}
+    out = _hud(tmp_path, FULL, npcs={"Sir Cedric Ashby": member, "Lady": member})
+    assert "Cedric 10/10" in out and "Sir" not in out and "Lady 10/10" in out

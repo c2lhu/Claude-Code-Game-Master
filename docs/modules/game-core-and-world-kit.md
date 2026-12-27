@@ -158,14 +158,15 @@ default, so existing campaigns are untouched.
 
 | Piece | `dnd35` | `adnd2e` |
 |---|---|---|
-| Rules prose (named in the KIT block) | skill `gm-dnd35` | skill `gm-adnd2e` |
+| Rules prose (named in the KIT block) | skill `gm-dnd35` | skill `gm-adnd2e`, with the optional rules in its `table-rules.md` |
+| Unfinished sheets named in the scene context | — | `adnd2e.sheet_gaps` (house rule `"proficiencies": false` drops that part) |
 | Arithmetic (persists nothing) | `gm-d35.sh` → `lib/d35.py` | `gm-adnd2e.sh` → `lib/adnd2e.py` |
 | Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: a local index of the 2e wiki, built once by `gm-rules.sh setup-2e <dump>` |
 | HP: `lethality: negative-hp`, floor from `hp_floor()`, names from `hp_state()` | 0 disabled, below dying, −10 dead | Death's Door: 0 to −9 dying, −10 dead; enemies die at 0. `"lethality": "gritty"` = dead at 0 |
 | Initiative | high first | low first, re-rolled each round with `gm-combat.sh initiative` |
 | When a fight ends | `Expended:` and *charging* effects are removed (`ends_with_fight`) | nothing |
 | XP | one table | one per class (`xp_by_class`); a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
-| `house_rules` (`notes` are printed in the KIT block) | `power_attack_two_handed` | `natural_20`: none / double / extra |
+| `house_rules` (`notes` are printed in the KIT block) | `power_attack_two_handed` | `natural_20`: none / double / extra; and the standing rules of the preset (`house_rules` in `lib/editions.py`), which every 2e campaign gets and overrides key by key. `excluded_sources` filters `gm-rules.sh`, `hp_reroll_percent` drives `gm-adnd2e.sh hp` |
 
 Reaching −10 prints DEAD but leaves `status: dying`: `kill` stays the only writer of
 `dead`, so the Death Protocol cannot be skipped. Adding an edition means a preset, a skill

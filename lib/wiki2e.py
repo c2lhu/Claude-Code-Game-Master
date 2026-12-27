@@ -33,6 +33,38 @@ SHORT = 1800
 _CORE = re.compile(r"\((?:PHB|DMG|MM)\)$")
 # Subrace, kit and setting pages share names with the thing itself; cards are art.
 _CARD = re.compile(r"Card Set\)$")
+# Books a table can leave out (house rule `excluded_sources`), by page title or by the
+# `source` lines of an infobox.
+_BOOKS = {"Player's Option": re.compile(r"\((?:POCT|POSP|POSM)\)$|Player['’]s Option"),
+          "Dragon Magazine": re.compile(r"\(Article(?: Race)?\)$|Dragon (?:Magazine|Annual)", re.I)}
+_SOURCE = re.compile(r"^[|\s]*source\d*\s*=\s*(\S.*)$", re.M | re.I)
+
+
+def _excluded_books():
+    from editions import edition
+    try:
+        from world_kit import WorldKit
+        kit = WorldKit()
+        rules = kit.house_rules() if kit.kit() == "adnd2e" else None
+    except Exception:
+        rules = None
+    if rules is None:
+        rules = edition("adnd2e")["house_rules"]
+    return [b for b in rules.get("excluded_sources") or [] if b in _BOOKS]
+
+
+def _left_out(row, books) -> str:
+    """The excluded book this page comes from, or ''. A page with another source stays."""
+    if not books:
+        return ""
+    text = store.source(row)
+    cited = _SOURCE.findall(text[:3000])
+    for book in books:
+        pattern = _BOOKS[book]
+        if pattern.search(row["title"]) or (cited and all(pattern.search(c) for c in cited)) \
+                or re.search(r"(?:appeared|published) in " + "[^\n]{0,20}(?:" + pattern.pattern + ")", text[:600], re.I):
+            return book
+    return ""
 
 
 def index_path() -> Path:
@@ -79,8 +111,8 @@ def _score(row, asked) -> int:
            (4 if _CORE.search(title) else 0) + (3 if "{{" in source[:400] else 0)
 
 
-def find(con, name):
-    """[(page, section or None)] for a name, best first."""
+def find(con, name, books=()):
+    """[(page, section or None)] for a name, best first; excluded books last."""
     pages, order = {}, []
 
     def add(rows):
@@ -94,14 +126,16 @@ def find(con, name):
     # "Mind Flayer" redirects to the family page "Illithid"; its stat block is "Illithid (MM)".
     for page, _ in list(pages.values()):
         add(store.find(con, page["title"]))
-    return sorted((pages[i] for i in order), key=lambda p: -_score(p[0], name))
+    return sorted((pages[i] for i in order), key=lambda p: (bool(_left_out(p[0], books)), -_score(p[0], name)))
 
 
-def _grep(con, wanted):
+def _grep(con, wanted, books=()):
     """[(page, table header, line)]: rows with a cell of that name, other rows, prose;
     core books first within each."""
     found = []
     for row in store.search(con, f'"{wanted}"', 400):
+        if _left_out(row, books):
+            continue
         header, previous = "", ""
         for line in render(store.source(row)).split("\n"):
             line = line.strip()
@@ -150,17 +184,20 @@ def main(argv=None):
         print(f"[ERROR] the 2e index cannot be read ({e}). Rebuild it: gm-rules.sh setup-2e <dump>", file=sys.stderr)
         return 3
 
+    books = _excluded_books()
     if a.grep:
-        hits = _grep(con, a.grep)
+        hits = _grep(con, a.grep, books)
         for title, header, line in hits[:None if a.full else 8]:
             print(f"{title}: {header + ' ' if header else ''}{line if a.full else line[:300]}")
         if not hits:
-            print("[NOT FOUND] nothing in the 2e wiki contains that")
+            print("[NOT FOUND] nothing in the 2e wiki contains that"
+                  + (f" outside {' and '.join(books)}" if books else "")
+                  + (". --grep takes plain words here, not a pattern" if re.search(r"[\[\]|.*+?(){}\\^$]", a.grep) else ""))
         return 0 if hits else 1
 
     missing = 0
     for name in a.names:
-        found = find(con, name)
+        found = find(con, name, books)
         if not found:
             missing += 1
             near = store.search(con, name, 6, title_only=True) or store.search(con, name, 6)
@@ -170,8 +207,11 @@ def main(argv=None):
         text = render(store.source(page))
         if section:
             text = _section(text, section)
+        book = _left_out(page, books)
+        if book:
+            print(f"[NOT USED AT THIS TABLE] {book} is excluded by a house rule:")
         print(f"=== {page['title']} (AD&D 2e wiki)\n{_shorten(text, a.full)}")
-        others = [p["title"] for p, _ in found[1:] if not _CARD.search(p["title"])]
+        others = [p["title"] for p, _ in found[1:] if not _CARD.search(p["title"]) and not _left_out(p, books)]
         if others:
             print(f"(also: {'; '.join(others[:6])}{f' +{len(others) - 6}' if len(others) > 6 else ''})")
     return bool(missing)

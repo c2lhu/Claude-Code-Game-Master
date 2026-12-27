@@ -228,7 +228,7 @@ if [ -f "$CAMP/npcs.json" ]; then
     done < <(jq -r '
         to_entries[] | select((.value | type) == "object" and .value.is_party_member == true)
         | (.value.character_sheet // {}) as $s
-        | [ (.key | split(" ")[0]), ($s.hp.current? // "?"), ($s.hp.max? // "?"),
+        | [ (.key | sub("^(sir|dame|lord|lady|brother|sister|father|mother|captain|master|the) +(?=.)"; ""; "i") | split(" ")[0]), ($s.hp.current? // "?"), ($s.hp.max? // "?"),
             # "Aid (+5 max HP, 8 hours)" -> "Aid"
             ((if $s.level_up_pending then ["level up!"] else [] end)
              + (($s.conditions // []) | map(tostring | sub("\\s*\\(.*$"; ""))) | join(", ")) ]

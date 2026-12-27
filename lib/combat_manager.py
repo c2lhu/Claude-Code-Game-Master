@@ -224,6 +224,13 @@ class CombatManager(EntityManager):
             conditions = conditions + list(sheet.get('conditions') or [])
         return live_ac(base, conditions, low_is_good=self._low_first())
 
+    def armor_class(self, name: str) -> int:
+        """Someone's AC right now, for an attack that must not print it."""
+        c = self._find(self._load(), name)
+        if c is None:
+            raise ValueError(f"no {name!r} in the tracked fight; add them, or give --ac")
+        return int(re.match(r"-?\d+(?: → (-?\d+))?", str(self._ac(c, self._sheets()))).group(0).split(" → ")[-1])
+
     def next_turn(self) -> Dict[str, Any]:
         data = self._load()
         n = len(data.get('combatants', []))

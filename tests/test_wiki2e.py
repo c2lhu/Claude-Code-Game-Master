@@ -96,3 +96,20 @@ def test_edition_comes_from_the_kit_or_the_flag(wiki, monkeypatch, capsys):
     monkeypatch.setattr(rules_text, "active_kit", lambda: "adnd2e")
     monkeypatch.setattr(sys, "argv", ["x", "hold person"])
     assert rules_text.main() == 0
+
+
+def test_excluded_books_are_left_out(cache, tmp_path, monkeypatch, capsys):
+    wiki2e.setup([str(_dump(tmp_path, {
+        "Parry (POCT)": "parry the option way", "Parry (CFH)": "parry the fighter way",
+        "Zap (Wizard Spell)": "{{Infobox Spells\n| source = Dragon Magazine 200\n}}\nzap them",
+        "Zip (Wizard Spell)": "{{Infobox Spells\n| source = Dragon Magazine 9\n| source2 = Tome of Magic\n}}\nzip"}))])
+    monkeypatch.setattr(wiki2e, "_excluded_books", lambda: ["Player's Option", "Dragon Magazine"])
+    capsys.readouterr()
+    assert wiki2e.main(["--grep", "parry the"]) == 0
+    out = capsys.readouterr().out
+    assert "fighter way" in out and "option way" not in out
+    wiki2e.main(["Zap (Wizard Spell)", "Zip (Wizard Spell)"])
+    out = capsys.readouterr().out
+    assert out.count("NOT USED AT THIS TABLE") == 1 and out.index("NOT USED") < out.index("Zap") < out.index("Zip")
+    assert wiki2e.main(["--grep", "[Pp]arry"]) == 1
+    assert "not a pattern" in capsys.readouterr().out
