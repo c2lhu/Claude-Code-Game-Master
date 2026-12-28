@@ -516,6 +516,15 @@ class CombatManager(EntityManager):
                        if c.get('side') == 'party' and not self._sheet(c, self._sheets())],
             'defeated': [c['name'] for c in data.get('combatants', []) if c.get('hp_current', 1) <= 0],
         }
+        # Who may have something on them, as 'Gnoll x3'; a block that prints its treasure is skipped.
+        kinds: Dict[str, int] = {}
+        for c in data.get('combatants', []):
+            if c['name'] in summary['defeated'] and c.get('side', 'enemy') == 'enemy' \
+                    and not re.search(r'treasure', str(c.get('stats') or ''), re.I):
+                kind = re.sub(r'\s+(\d+|[A-Z])$', '', c['name'])
+                kinds[kind] = kinds.get(kind, 0) + 1
+        summary['to_search'] = [f"{k} x{n}" if n > 1 else k for k, n in kinds.items()] \
+            if self.kit.edition().get('treasure_types') else []
         self._save({})  # clear — combat is over
         summary['recovered'] = self._recover()
         return summary
@@ -669,6 +678,9 @@ def main():
                   + (f". Left: {', '.join(out['left'])}" if out['left'] else "")
                   + (f". Allies with no sheet, start their next fight there (--max): {', '.join(out['allies'])}" if out['allies'] else "")
                   + (f". Over with the fight: {', '.join(out['recovered'])}" if out['recovered'] else ""))
+            if out.get('to_search'):
+                print(f"IF SEARCHED: {', '.join(out['to_search'])}. What the module says they have, or else "
+                      "gm-adnd2e.sh treasure \"<book name>\" --count N [--lair]")
         else:
             print(m.header())
             if m.ran_out:

@@ -9,6 +9,7 @@
 #   gm-adnd2e.sh build "fighter 5/mage 5" --abilities str=18/76,dex=16,con=15
 #   gm-adnd2e.sh thief --dex 17 --race elf --armor none
 #   gm-adnd2e.sh monster 8+4
+#   gm-adnd2e.sh treasure "Orc" --count 5 [--lair]     (or the module's letters: --type "M (D)")
 #
 # Add --json for an envelope.
 

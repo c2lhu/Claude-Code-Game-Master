@@ -64,6 +64,15 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`.
 - Spells are dangerous to their users: *fireball* fills its volume, *lightning bolt* rebounds, *haste* ages. Read the entry.
 - **Turn undead:** `turn --level 1 zombie ghoul` (`--paladin` from 3rd level) reads the table for you; never judge the number yourself. A priest's action for the round, one try per encounter, 2d6 creatures, not spoiled by a hit. Undead in sight and a priest on their feet: it is the first thing they think of.
 
+## What they carry
+Every monster has a treasure type, and the party finds it by searching. Two parts, each on its own: what is **on them**, and what is in their **lair**.
+1. **The module comes first.** What it prints on the bodies or in the room is what there is, and "Treasure Nil" is nothing.
+2. **Where it gives stats and is silent on a part, roll that part:** `gm-adnd2e.sh treasure "Orc" --count 5`, with `--lair` where they live. The letters come from the book by the creature's name; if the module prints them, `--type "M (D)"`. Table 84's percentages, gems and art with their values, and magic items are all in it, and a few creatures in a lair have less than a full tribe.
+3. **When:** as the party searches, not before, and only what they search. The exception is an intelligent enemy whose type gives magic items (S to X, Z): roll it before the fight, because they use them.
+4. What one creature could not carry (thousands of coins, a multiplied hoard) lies where it lives, even if the book writes it as its own.
+5. A magic item that would spoil the adventure or the world: choose another, as the DMG says. It stays unidentified until someone identifies it, and the line marked GM ONLY is not for the reply.
+6. Write it at once: coins with `gm-player.sh gold`, gems and art with `gm-player.sh treasure`. The player decides who gets what.
+
 ## Experience
 **The module sets the amounts.** What it prints for its monsters, deeds and ending is awarded in full, whatever level that brings and however fast: they got through it, so they earned it. Never trim it for pace. A guess the module makes at its total ("will garner 1,000 to 3,000 XP") is no ceiling on what its monsters are worth. A monster without a printed value: DMG Tables 31 and 32.
 

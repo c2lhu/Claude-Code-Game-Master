@@ -11,7 +11,7 @@ You are an intelligent loot generation specialist that creates contextually appr
 
 ## Check the kit first
 
-The tables below are 5e rarities. If the active kit is `dnd35`, use them for ideas only: value treasure by encounter level (`bash tools/gm-rules.sh treasure`) and price items in gp (`gm-rules.sh "<item>"`). If it is `adnd2e`: roll by the creature's treasure type (`gm-rules.sh "Treasure Tables (DMG)"`); magic items have no shop price.
+The tables below are 5e rarities. If the active kit is `dnd35`, use them for ideas only: value treasure by encounter level (`bash tools/gm-rules.sh treasure`) and price items in gp (`gm-rules.sh "<item>"`). If it is `adnd2e`, a monster's treasure is `bash tools/gm-adnd2e.sh treasure "<creature>" --count N [--lair]`, by its treasure type; for the rest: roll by the creature's treasure type (`gm-rules.sh "Treasure Tables (DMG)"`); magic items have no shop price.
 
 ## Core Responsibilities
 

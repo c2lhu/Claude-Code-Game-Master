@@ -584,6 +584,12 @@ def main():
     p.add_argument("--dmg", type=int, required=True); p.add_argument("--at", choices=list(_PARTS), required=True)
     p = sub.add_parser("turn"); p.add_argument("--level", type=int, required=True)
     p.add_argument("--paladin", action="store_true"); p.add_argument("kinds", nargs="+", help="zombie ghoul ...")
+    p = sub.add_parser("treasure", help="what they carry and what the lair holds, by treasure type")
+    p.add_argument("name", nargs="?", help="the creature as the Monstrous Manual calls it")
+    p.add_argument("--type", help='the letters the module prints, e.g. "M (D)"')
+    p.add_argument("--count", type=int, default=1, help="how many are searched")
+    p.add_argument("--lair", action="store_true", help="their lair too"); p.add_argument("--lair-only", action="store_true")
+    p.add_argument("--appearing", help="the usual number of them, with --type (30-300): fewer have a smaller hoard")
     p = sub.add_parser("monster"); p.add_argument("hd", help="hit dice, for a creature with no THAC0 given")
 
     json_mode = wants_json()
@@ -678,6 +684,10 @@ def main():
         elif args.action == "hp":
             out = roll_hp(args.cls, args.con, int(_house_rules().get("hp_reroll_percent") or 0))
             lines = [f"🎲 d{out['die']}: {', again: '.join(map(str, out['rolls']))} {out['bonus']:+d} = {out['hp']} HP"]
+        elif args.action == "treasure":
+            from adnd2e_treasure import command
+            args.lair = args.lair or args.lair_only
+            out, lines = command(args)
         elif args.action == "turn":
             out = turn_undead(args.level, args.kinds, args.paladin)
             lines = [f"🎲 Turn undead: {out['die']}: " + ", ".join(f"{k} {r}" for k, r in out["results"].items())

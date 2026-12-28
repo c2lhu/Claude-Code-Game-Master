@@ -54,6 +54,7 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
         "xp_by_class": True,          # adnd2e.xp_thresholds
         "count_rounds": True,         # 'Bless (+1 to hit, 6 rounds)' counts itself down
         "pp_in_gp": 5,                # ten in the later editions
+        "treasure_types": True,       # adnd2e_treasure: what monsters carry, by letter
         # The table's standing rules, printed in the KIT block of every campaign. A campaign
         # changes one by setting the same key in its ruleset.json (false = by the book).
         "house_rules": {
@@ -86,6 +87,8 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
                              "+10% for high prime requisites",
             "xp_ideas_and_role_play": "DMG Table 33, rarely and at its low end: at most one role-play award per hero "
                                       "per session, given at its end",
+            "monster_treasure": "what the module prints; where it gives stats and says nothing of what they carry, or of "
+                                "their lair, that part is rolled by the creature's treasure type (DMG Table 84)",
             "elves_rest": "by reverie: 4 hours count as a full night, and they are awake for the rest of it",
             "check_rolls": "shown briefly; how the target number came about only when the player asks",
             "encumbrance": "gear by common sense; the weight of coins only in extreme amounts",

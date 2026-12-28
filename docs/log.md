@@ -199,3 +199,13 @@ and money added as an item prints a note.
 Gems, jewels and art are `valuables` ([{"name": "gems", "count": 15, "each": 200}]) with their
 own command (`treasure add|sell|remove`); the bar then opens with the total in gold. A platinum
 piece is 5 gp in 2e (`pp_in_gp`), 10 elsewhere.
+
+## 2026-12-28 — treasure types (AD&D 2e)
+
+Nothing ever rolled what a monster carries. `lib/adnd2e_treasure.py` (`gm-adnd2e.sh treasure`)
+reads a creature's TREASURE line from the 2e index, or the module's letters, and rolls DMG
+Tables 84-88. Rulings where the book leaves it to the DM: J to Q are on each creature, the other
+small types are one find for the group; A to I are always the lair's; a lair with fewer than the
+usual number holds that part of a full one; platinum or electrum is an even chance; an entry
+with its own odds ("10% chance each of J, K, M") is shown, not rolled. `gm-combat.sh end`
+names who can be searched.
