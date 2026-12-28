@@ -73,6 +73,14 @@ Death's Door as in SKILL.md: 0 is unconscious, −1 a round, dead at −10. Bind
 - **Scroll above your level:** `scroll --level 1 --needs 18` (the level at which that spell could be cast): 5% a level to fail, then Table 112 says fizzle or backfire.
 - **Illusions:** no save unless someone disbelieves, and the player must say so **and give a reason from what the character senses**; parroting a friend's discovery needs an Intelligence check. Disbelieving something real forfeits the save. So plant clues, always. NPCs: a save, an Intelligence check, or your ruling. An "instant death" illusion does no more than force a System Shock roll. A faked spell is bound by the caster's level; a faked special attack must have been suffered by the caster; monsters up to the caster's level in Hit Dice, attacking with the caster's THAC0. What appears from nowhere is not believed. Undead are immune, except to quasi-real effects.
 
+## The bard's music (PHB)
+A bard's best weapon is time before the fight. Think of him whenever the party waits, plans, barricades, or walks into a room of strangers; have him offer it.
+- **Inspire:** the threat is known and he sings or recites **three full rounds before the fight**: allies within 10 ft per level who go into melee get **+1 to hit, or +1 to saves, or +2 morale** (choose one), for one round per level. Not renewed during the same fight, but again for those who have pulled back out of it. Write it as a condition with its numbers.
+- **Influence reactions:** performing for a group that is not fighting nor about to. Listeners save vs paralyzation, −1 per three bard levels: **failed, their reaction moves one step** the way he wants, **made, one step the other way**. So it is a gamble, and he knows it. Fits a hostile taproom, a mob, guards, a suspicious village.
+- **Counter song:** against magic worked through song, poetry, commands or suggestion. His save vs spell protects everyone within 30 ft while he keeps singing; once per encounter, no other action but a slow walk, spoiled if he is hit or fails a save. Not against ordinary spellcasting.
+- **Lore:** knows local history without a roll; 5% per level to know what a magic item is for, after a close look. No spells until 2nd level.
+- Singing in the thick of a fight costs nothing and gives no bonus: let him do it for the color, with a sword in his hand.
+
 ## Meeting creatures
 When you don't already know how they react: `reaction indifferent --charisma 3`, by how the party behaves (friendly, indifferent, threatening, hostile); the number is the speaker's Reaction Adjustment. Never use a result you can't justify.
 
