@@ -4,6 +4,7 @@ Read the actual D&D 3.5 rules text instead of remembering it.
 
   srd35.py "power attack" goblin          entries from the SRD, shortened
   srd35.py --full fireball                the whole entry
+  srd35.py "class:incarnate"              the class, when something else has that name
   srd35.py --grep "attacks of opportunity"   search every SRD entry
   srd35.py "mind flayer" swordsage        not in the SRD: falls through to other sites
 
@@ -33,6 +34,8 @@ CACHE = Path(os.environ.get("GM_RULES_CACHE", Path.home() / ".cache/gm-rules"))
 UA = {"User-Agent": "gm-rules-lookup/1.0 (personal reference use)"}
 HEAD = re.compile(r"<h([1-6])[^>]*>(.*?)</h\1>", re.S | re.I)
 SHORT = 1800
+# Classes whose name is also a creature, feat or power: both are shown, the class first.
+CLASS_FIRST = {"beguiler", "chameleon", "incarnate", "soul eater", "tempest"}
 
 
 def fetch(url, retries=2):
@@ -104,7 +107,8 @@ def find(entries, name):
     hits = [e for e in entries if k in (e[0], key(re.sub(r"\(.*?\)", "", e[1])))] or \
            [e for e in entries if key(e[1].split(",")[-1]) == k]          # "Angel, Planetar"
     hits.sort(key=lambda e: (len(plain(e[3])) < 60, "epic" in e[2],
-                             not re.search(r"/(spells|psionicPowers)[A-Z]", e[2])))
+                             not re.search(r"Hit Die\s*:\s*d\d", plain(e[3])[:600]),      # a class
+                             0 if re.search(r"/spells[A-Z]", e[2]) else 1 if "/psionicPowers" in e[2] else 2))
     seen, out = set(), []
     for e in hits:                                                         # same text on several pages
         k = key(plain(e[3]))
@@ -125,17 +129,24 @@ def creature(name):
     return [(url, m.group(1).strip())] if m and "Hit Dice" in m.group(1) else []
 
 
-def book(name):
-    """[(url, text)] from dndtools.net: a class page by address, then its listings.
-    It files 'Greater X' as 'X, Greater' and spells names without apostrophes."""
-    word = re.sub(r"^(greater|lesser|mass|improved|legion's) ", "", name.lower()).split(",")[0]
-    out, done = [], set()
+def class_page(name):
+    """[(url, text)] of a class on dndtools.net."""
     try:
         url = f"{BOOKS}classes/{'-'.join(words(name))}/"
         body = plain(fetch(url)).split("» Classes »", 1)[1].strip()
         return [(url, re.split(r"Comments|Update cookie", body)[0])]
     except (OSError, IndexError):
-        pass
+        return []
+
+
+def book(name):
+    """[(url, text)] from dndtools.net: a class page by address, then its listings.
+    It files 'Greater X' as 'X, Greater' and spells names without apostrophes."""
+    found = class_page(name)
+    if found:
+        return found
+    word = re.sub(r"^(greater|lesser|mass|improved|legion's) ", "", name.lower()).split(",")[0]
+    out, done = [], set()
     for kind in ("spells", "feats", "items", "monsters", "races"):
         for q in dict.fromkeys((name, word)):
             try:
@@ -187,6 +198,18 @@ def main():
             return 1
     missing = 0
     for name in a.names:
+        only_class = name.lower().startswith("class:")
+        name = name[6:].strip() if only_class else name
+        if only_class or name.lower() in CLASS_FIRST:
+            page = [(u, t) for _, _, u, t in find(entries, name) if re.search(r"Hit Die\s*:\s*d\d", plain(t)[:600])]
+            page = [(u, plain(t)) for u, t in page[:1]] or class_page(name)
+            for url, text in page:
+                print(f"=== {name}, the class {url}\n{shorten(text, a.full)}")
+            if only_class:
+                if not page:
+                    missing += 1
+                    print(f"[NOT FOUND] no class page for {name}")
+                continue
         hits = find(entries, name)
         if hits:
             _, title, _, text = hits[0]

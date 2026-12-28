@@ -155,6 +155,13 @@ name that doesn't match the loaded sheet is refused by name rather than quietly 
 whoever currently holds the file. A hero already archived to `fallen/` is therefore out of
 reach of this verb — bringing them back means `become()` or a fresh sheet.
 
+## Spells left today
+
+`spells` on the flat sheet (hero or companion) holds `slots`, `known` and `prepared` by spell level, each
+with `max` and `left`. `lib/spells.py` is its only writer: `cast` refuses instead of going below zero, and
+only `rest` refills. The scene context, the status bar and the panel read it. In a kit with one XP table,
+a hero saved above level 1 starts with at least that level's XP.
+
 ## Related
 
 - [Onboarding and death hand-off](../flows/onboarding-and-death.md) — the flows that call these

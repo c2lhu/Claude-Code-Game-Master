@@ -233,11 +233,19 @@ def test_new_sheet_keeps_the_35_numbers(world35):
     saved = _save_json(world35, SHEET)
     for field in ("ac_touch", "ac_flat_footed", "bab", "initiative", "saves"):
         assert saved[field] == SHEET[field]
-    assert saved["xp"]["next_level"] == 1000
+    # a level-4 hero has at least 6,000 XP
+    assert saved["xp"] == {"current": 6000, "next_level": 10000}
     # and they survive an ordinary load + save
     PlayerManager(world35).modify_hp("Hero", -1)
     again = PlayerManager(world35)._load_character()
     assert (again["ac_touch"], again["bab"]) == (17, 3)
+
+
+def test_new_sheet_keeps_authored_xp_and_spells(world35):
+    saved = _save_json(world35, {**SHEET, "xp": 7500, "caster_level": 4, "spells": {"slots": {"1": 4}}})
+    assert saved["xp"] == {"current": 7500, "next_level": 10000} and saved["caster_level"] == 4
+    assert saved["spells"] == {"slots": {"1": {"max": 4, "left": 4}}}
+    assert _save_json(world35, {**SHEET, "level": 1})["xp"] == {"current": 0, "next_level": 1000}
 
 
 def test_other_kits_save_the_same_sheet_as_before(dcc_world):

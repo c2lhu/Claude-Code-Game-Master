@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from combat_manager import CombatManager
 from game_core import effect_bonus, live_ac
+from spells import _counted, expended, of as spells_of, ordinal
 
 # Files whose change means the panel must be redrawn.
 WATCHED = ("character.json", "npcs.json", "combat_state.json", "campaign-overview.json", "ruleset.json")
@@ -43,6 +44,26 @@ def _labelled(features: List[str], label: str) -> List[str]:
     return []
 
 
+def _ready(sheet: Dict[str, Any], features: List[str], conditions: List[str]) -> List[Dict[str, Any]]:
+    """Maneuvers and spells, one entry each; of two alike, one can be spent."""
+    spent, out = expended(conditions), []
+    for item in _labelled(features, "readied|prepared|memorized"):
+        name, n = _counted(item)
+        for _ in range(n):
+            gone = spent[name.lower()] > 0
+            spent[name.lower()] -= gone
+            out.append({"name": name, "spent": gone})
+    for entries in spells_of(sheet).get("prepared", {}).values():
+        out += [{"name": e["name"], "spent": i >= e["left"]} for e in entries for i in range(e["max"])]
+    return out
+
+
+def _slots(sheet: Dict[str, Any], features: List[str]) -> List[str]:
+    kept = spells_of(sheet).get("slots")
+    return ([f"{ordinal(k)} {v['left']}/{v['max']}" for k, v in kept.items()] if kept
+            else _labelled(features, "spell slots|slots"))
+
+
 def _hp(sheet: Dict[str, Any]) -> Dict[str, int]:
     hp = sheet.get("hp")
     if isinstance(hp, dict):
@@ -62,8 +83,6 @@ def _effects(conditions: List[str]) -> List[Dict[str, str]]:
 
 def hero_state(sheet: Dict[str, Any], low_ac: bool = False) -> Dict[str, Any]:
     features, conditions = _texts(sheet.get("features")), _texts(sheet.get("conditions"))
-    spent = {re.sub(r"^expended:\s*", "", c, flags=re.I).strip().lower()
-             for c in conditions if re.match(r"expended:", c, re.I)}
     active = " | ".join(c.lower() for c in conditions if re.match(r"stance:", c, re.I))
     xp = sheet.get("xp")
     xp = {"now": int(xp.get("current") or 0), "next": int(xp.get("next_level") or 0)} if isinstance(xp, dict) \
@@ -87,9 +106,9 @@ def hero_state(sheet: Dict[str, Any], low_ac: bool = False) -> Dict[str, Any]:
         "initiative": sheet.get("initiative"), "move": sheet.get("speed") or sheet.get("movement"),
         "skills": [[k, v] for k, v in skills[:8]],
         "weapon": next((e for e in equipment if re.search(r"\d*d\d", e)), ""),
-        "ready": [{"name": n, "spent": n.lower() in spent} for n in _labelled(features, "readied|prepared|memorized")],
+        "ready": _ready(sheet, features, conditions),
         "stances": [{"name": n, "active": n.lower() in active} for n in _labelled(features, "stances?")],
-        "slots": _labelled(features, "spell slots|slots"), "feats": feats,
+        "slots": _slots(sheet, features), "feats": feats,
         "effects": _effects(conditions), "equipment": equipment, "gold": sheet.get("gold") or 0, "xp": xp,
     }
 

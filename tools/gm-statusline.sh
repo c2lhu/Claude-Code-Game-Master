@@ -176,12 +176,13 @@ SAVES="" ; INIT="" ; MOVE="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; STA
 while IFS="$US" read -r TAG TEXT; do
     case "$TAG" in
         saves) SAVES="$TEXT" ;; init) INIT="$TEXT" ;; move) MOVE="$TEXT" ;; skills) SKILLS="$TEXT" ;;
-        weapon) WEAPON="$TEXT" ;; ready) READY="$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;; feats) FEATS="$TEXT" ;;
+        weapon) WEAPON="$TEXT" ;; ready) READY="${READY:+$READY; }$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;; feats) FEATS="$TEXT" ;;
     esac
 done < <(
     jq -r '
       def signed: if type == "number" then (if . >= 0 then "+\(.)" else "\(.)" end) else tostring end;
       def cap: (.[0:1] | ascii_upcase) + .[1:];
+      def ordinal: {"0": "0", "1": "1st", "2": "2nd", "3": "3rd"}[.] // . + "th";
       def list(k): (.[k] // []) | if type == "array" then map(select(type == "string")) else [] end;
       # "Readied (5): A, B" -> "A, B" for the first feature with that opening
       def feature(re): [list("features")[] | select(test("^(" + re + ")[^:]*:"; "i")) | sub("^[^:]*:\\s*"; "")][0] // empty;
@@ -201,10 +202,20 @@ done < <(
         # "Expended: Sudden Leap" among the conditions takes it off the ready list
         ([(.conditions // [])[] | tostring | select(test("^expended:"; "i")) | sub("^[^:]*:\\s*"; "") | ascii_downcase] as $spent
          | feature("readied|prepared|memorized") | split(", ")
-         | map(select((ascii_downcase | IN($spent[])) | not)) as $left
+         # "Fireball x2" is two of them: spending one leaves one
+         | [.[] | (capture("^(?<n>.*?) x(?<c>[0-9]+)$") // {n: ., c: "1"}) | .n as $n | range(.c | tonumber) | $n]
+         | reduce $spent[] as $s (.; (map(ascii_downcase) | index($s)) as $i | if $i == null then . else del(.[$i]) end)
+         | reduce .[] as $n ([]; (map(.[0]) | index($n)) as $i | if $i == null then . + [[$n, 1]] else .[$i][1] += 1 end)
+         | map(if .[1] > 1 then "\(.[0]) x\(.[1])" else .[0] end) as $left
          | "ready\u001f" + (if ($left | length) > 0 then ($left | join(", ")) else "none" end)
            + (if ($spent | length) > 0 then "  (\($spent | length) spent)" else "" end)),
         (feature("spell slots|slots") | "slots\u001f" + .),
+        # Kept by gm-spells.sh; these win over a hand-written "Spell slots:" line
+        ((.spells?.slots? // {}) | to_entries | sort_by(.key) | select(length > 0)
+         | "slots\u001f" + (map("\(.key | ordinal) \(.value.left)/\(.value.max)") | join(", "))),
+        ((.spells?.prepared? // {}) | to_entries | sort_by(.key) | select(length > 0)
+         | "ready\u001f" + (map("\(.key | ordinal): " + ([.value[] | select(.left > 0)
+             | .name + (if .left > 1 then " x\(.left)" else "" end)] | join(", ") | if . == "" then "none" else . end)) | join("; "))),
         (feature("stances?") | "stance\u001f" + .),
         # "Feats: A, B" or one "Feat: A" per line; long asides and rules text are dropped
         ([list("features")[] | select(test("^feats?[^:]*:"; "i")) | sub("^[^:]*:\\s*"; "")

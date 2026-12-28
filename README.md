@@ -246,6 +246,7 @@ The harness is plumbing you can poke at: bash wrappers (`tools/`) → Python man
 | `gm-plot.sh` | Quest and storyline tracking |
 | `gm-combat.sh` | Persisted, resumable combat tracking |
 | `gm-condition.sh` | Player conditions (poisoned, stunned, etc.) |
+| `gm-spells.sh` | Spell slots and prepared spells of the hero and companions |
 | `gm-consequence.sh` | Schedule future events and triggers |
 | `gm-recall.sh` | Campaign memory — semantic recall, arc entries, memoir |
 | `gm-clock.sh` | Threat clocks — pressure that mounts as time passes |

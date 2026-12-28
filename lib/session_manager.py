@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from entity_manager import EntityManager, npcs_present
 from character_schema import can_do, to_flat
 from schemas import PLOT_TYPE_SORT
+from spells import summary as spell_summary
 from world_kit import WorldKit
 
 
@@ -897,6 +898,9 @@ class SessionManager(EntityManager):
             cond_str = ', '.join(conditions) if conditions else '(none)'
             lines.append(f"{name} - Level {level} {race} {cls} | HP: {hp_cur}/{hp_max} | AC: {ac} | XP: {xp_val} | Gold: {gold}")
             lines.append(f"Conditions: {cond_str}")
+            spells = spell_summary(char)
+            if spells:
+                lines.append(f"Spells: {spells}")
         else:
             lines.append("No character found.")
 
@@ -924,6 +928,9 @@ class SessionManager(EntityManager):
                 lines.append(f"{npc_name} (Lvl {level} {race} {cls}) HP: {hp['current']}/{hp['max']} AC: {ac}{cond_str}")
                 if desc:
                     lines.append(f"  {desc}")
+                spells = spell_summary(sheet)
+                if spells:
+                    lines.append(f"  Spells: {spells}")
                 able = can_do(sheet, 0 if full else 420)
                 if able:
                     lines.append(f"  Can: {able}")

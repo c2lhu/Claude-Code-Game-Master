@@ -10,8 +10,9 @@ description: D&D 3.5 rules for play — attack routines, saves, skill checks, ma
 ## Two tools: never do this from memory
 - **Rules text:** `bash tools/gm-rules.sh "mind flayer" fireball "improved trip"` takes several names at once; `--full` for a whole entry, `--grep "..."` to search. A creature or spell needs one lookup, before its first use. "Not SRD" results may be 3.0: say so if it matters. NOT FOUND means you rule on it openly, not that you invent a rule.
 - **Dice and arithmetic:** `bash tools/gm-d35.sh`
-  - `attack --bonus +9/+4 --vs "Gnoll 1" --dmg 1d10+9 --crit 18-20/x2 [--extra 2d6] [--pa 3 --hands 2] [--times 2] [--dr 5] [--miss 20]` (`--vs` takes the AC from the tracked fight and keeps it off the player's screen; `--ac 17` for touch, flat-footed or no tracked fight) rolls the whole routine with threats and confirmations and adds everything up. **Every attack goes through it, the hero's and the enemies'; never `dice.py` for a hit or for damage.** `--times 2` is a valorous or lance charge (with a critical it makes ×3 by itself); `--pa-factor 3` is Leap Attack and the like. `--extra` is what a critical does not multiply (sneak attack, flaming). `--bonus` is before Power Attack. Use touch or flat-footed AC when it applies.
-  - `save "Guard 1:+3" "Guard 2:+3" --dc 16 --half 28 [--evasion]`
+  - `attack --bonus +9/+4 --vs "Gnoll 1" --dmg 1d10+9 --crit 18-20/x2 [--extra 2d6] [--pa 3 --hands 2] [--times 2] [--dr 5] [--miss 20]` (`--vs` takes the AC from the tracked fight and keeps it off the player's screen; add `--touch` for rays and touch spells, `--flat` against someone caught flat-footed; `--ac 17` only without a tracked fight) rolls the whole routine with threats and confirmations and adds everything up. **Every attack goes through it, the hero's and the enemies'; never `dice.py` for a hit or for damage.** `--times 2` is a valorous or lance charge (with a critical it makes ×3 by itself); `--pa-factor 3` is Leap Attack and the like. `--extra` is what a critical does not multiply (sneak attack, flaming). `--bonus` is before Power Attack.
+  - `save "Guard 1" "Guard 2" --type ref --dc 16 --half 28 [--evasion]` reads the bonus from the tracked fight and prints only whether an enemy saved. Outside a fight: `save "Guard:+3" --dc 16`.
+  - `slots "sorcerer 6" --score 18`: spells per day with the bonus ones, for any class that has a table
   - `check "Hide:+12" --dc 20` or `--vs "Guard Spot:+3"`
   - `xp --level 4 --cr 3 --count 2 --party 3`
 
@@ -28,7 +29,7 @@ Do this in one Bash call, then never look a number up again in that fight:
 1. Get each enemy's stats: `gm-rules.sh "<creature>"`. If the book has a named leader from another edition, take the 3.5 creature and raise HD, attack and saves to fit; don't dig through the book for exact figures.
 2. Roll everyone's initiative with one `dice.py`.
 3. Open the tracker, heroes included, and write the enemies' attack line into it:
-   `gm-combat.sh add-enemy "Gnoll" 19 --ac 16 --init 9 --count 3 --stats "greatclub +5, 1d10+3; F+3 R+4 W+3; touch 11 flat 15"` and `gm-combat.sh add-enemy "<hero>" 43 --ac 21 --init 18 --side party`.
+   `gm-combat.sh add-enemy "Gnoll" 19 --ac 16 --init 9 --count 3 --touch 11 --flat 15 --stats "greatclub +5, 1d10+3; F+3 R+4 W+3"` (keep the saves in exactly that form) and `gm-combat.sh add-enemy "<hero>" 43 --ac 21 --init 18 --side party`.
 
 Each round: attack, `gm-combat.sh hp`, `gm-combat.sh next-turn` in one call (it prints whose turn it is with their attack line, and every AC **as it is now**: attack that number). When the others acted in the same reply, go straight to the hero: `gm-combat.sh turn "<hero>"` (never repeat `next-turn`). Someone who flees or gives up: `gm-combat.sh leave "<name>"`; the fallen are skipped by themselves. `gm-combat.sh end` when it is over: it brings the maneuvers back and ends *charging* by itself, so end every fight before the next begins. A hero's hit points are kept on the sheet with `gm-player.sh hp` / `gm-npc.sh hp`, not in the tracker. The player sees the order and how hurt each enemy looks in the status bar.
 
@@ -69,8 +70,9 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`: they count be
 - Prepared casters prepare each slot; sorcerers and bards spend slots freely. Slots return after 8 hours of rest (arcane) or at the set hour of prayer (divine).
 - Bonus slots of a spell level the caster can cast: `(modifier − spell level) div 4 + 1`, if the modifier is at least the spell level.
 - Clerics swap a prepared spell for *cure* (good) or *inflict* (evil) of the same level.
-- Track uses per day on the sheet and persist every one spent.
-- Martial adepts (Tome of Battle): maneuvers are readied and expended; recovery differs by class, so look the class up. A spent one is `gm-condition.sh add "<hero>" "Expended: Sudden Leap"`, removed when it is recovered during the fight: the status bar takes it off the ready list. The end of the fight recovers all of them.
+- **Every spell cast goes through `gm-spells.sh`**, the companions' too: `cast "<who>" "Fireball"` spends it and refuses when nothing is left; the spell is then not cast. `--level 4` uses a higher slot (metamagic), `--instead-of "Prayer"` is a cleric's spontaneous cure. Scrolls and wands spend no slot. After a full rest: `rest --all`, then `set` if someone prepares differently. `set "<who>" '{"slots": {"1": 7}, "known": {"1": "shield, grease"}}'` for sorcerers, bards and duskblades, `'{"prepared": {"1": "shield x2", "3": "fireball x2"}}'` for prepared casters (mark a cleric's domain spell `bless (domain)`); the scene context lists what is left.
+- Psionics: declare `power_points` in ruleset.json (`stat_schema.vitals`), then `gm-player.sh vital power_points -3`.
+- Martial adepts (Tome of Battle): maneuvers are readied and expended; recovery differs by class, so look the class up. A spent one is `gm-condition.sh add "<hero>" "Expended: Sudden Leap"`, removed when it is recovered during the fight: the status bar takes it off the ready list. The end of the fight recovers all of them. Never write a spell that way.
 
 ## Conditions
 | | |

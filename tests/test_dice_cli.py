@@ -39,3 +39,14 @@ def test_a_natural_20_or_1_is_named_not_judged():
     show = lambda **k: roller.format_result({"notation": "1d20+6", "modifier": 6, "type": "standard", **k})
     top, low = show(rolls=[20], total=26, natural_20=True), show(rolls=[1], total=7, natural_1=True)
     assert "NATURAL 20" in top and "NATURAL 1" in low and "CRITICAL" not in top + low
+
+
+def test_mixed_dice_are_all_rolled():
+    r = _dice("Wall: 8d1+4d1", "2d1 + 1d1 + 5", "3d1-1d1", "4d1kh3+2d1")
+    assert r.returncode == 0
+    assert [int(line.rsplit("= ", 1)[1]) for line in r.stdout.splitlines()] == [12, 8, 2, 5]
+
+
+def test_nothing_after_the_dice_is_ignored():
+    for bad in ("1d8 fire", "1d6+", "2d6+1d", "5", "1d6 1d6", "1d0+1d4"):
+        assert _dice(bad).returncode == 1, bad

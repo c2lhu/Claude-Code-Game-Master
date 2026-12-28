@@ -95,7 +95,7 @@ def test_a_bare_sheet_adds_no_empty_lines(tmp_path):
 
 
 def test_long_lists_are_cut_to_the_width(tmp_path):
-    out = _hud(tmp_path, {**HERO, "hp": 9, "features": ["Prepared: " + ", ".join(["Magic Missile"] * 40)]})
+    out = _hud(tmp_path, {**HERO, "hp": 9, "features": ["Prepared: " + ", ".join(f"Magic Missile {n}" for n in range(40))]})
     lines = out.splitlines()
     i = next(i for i, l in enumerate(lines) if "Ready" in l)
     assert lines[i].endswith(",") and lines[i + 1].startswith("        Magic Missile")
@@ -156,3 +156,16 @@ def test_party_names_skip_the_title(tmp_path):
     member = {"is_party_member": True, "character_sheet": {"hp": {"current": 10, "max": 10}}}
     out = _hud(tmp_path, FULL, npcs={"Sir Cedric Ashby": member, "Lady": member})
     assert "Cedric 10/10" in out and "Sir" not in out and "Lady 10/10" in out
+
+
+def test_two_of_the_same_spell_are_counted(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "features": ["Prepared: Fireball x2, Haste, Fly, Fly"],
+                          "conditions": ["Expended: Fireball", "Expended: Fly"]})
+    assert "Ready Fireball, Haste, Fly  (2 spent)" in out
+
+
+def test_tracked_spells_and_readied_maneuvers(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "features": ["Readied (1): Sudden Leap", "Spell slots: 1st 9/9"], "spells": {
+        "slots": {"1": {"max": 5, "left": 3}},
+        "prepared": {"2": [{"name": "Web", "max": 2, "left": 2}], "3": [{"name": "Fly", "max": 1, "left": 0}]}}})
+    assert "Ready Sudden Leap; 2nd: Web x2; 3rd: none" in out and "Slots 1st 3/5\n" in out

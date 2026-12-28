@@ -60,7 +60,7 @@ class DiceRoller:
         notation = notation.strip()
         
         # Check for advantage (keep highest)
-        match = self.advantage_pattern.match(notation)
+        match = self.advantage_pattern.fullmatch(notation)
         if match:
             count, sides, keep = int(match.group(1)), int(match.group(2)), int(match.group(3))
             if sides < 1:
@@ -79,7 +79,7 @@ class DiceRoller:
             }
         
         # Check for disadvantage (keep lowest)
-        match = self.disadvantage_pattern.match(notation)
+        match = self.disadvantage_pattern.fullmatch(notation)
         if match:
             count, sides, keep = int(match.group(1)), int(match.group(2)), int(match.group(3))
             if sides < 1:
@@ -98,7 +98,7 @@ class DiceRoller:
             }
         
         # Standard roll
-        match = self.simple_pattern.match(notation)
+        match = self.simple_pattern.fullmatch(notation)
         if match:
             count, sides = int(match.group(1)), int(match.group(2))
             if sides < 1:
@@ -125,7 +125,29 @@ class DiceRoller:
                     
             return result
         
-        raise ValueError(f"Invalid dice notation: {notation}")
+        return self._roll_sum(notation)
+
+    def _roll_sum(self, notation: str) -> Dict:
+        """Several dice and numbers added up: '8d6+4d4', '2d6 + 1d8 + 5', '4d6kh3+2'."""
+        text, pos = re.sub(r'\s*([+-])\s*', r'\1', notation), 0
+        result = {'notation': notation, 'rolls': [], 'modifier': 0, 'total': 0, 'type': 'standard'}
+        while pos < len(text):
+            m = re.compile(r'([+-]?)(?:(\d*)d(\d+)(?:k([hl])(\d+))?|(\d+))').match(text, pos)
+            if not m or (pos and not m.group(1)) or m.group(3) == '0':
+                raise ValueError(f"Invalid dice notation: {notation}")
+            sign = -1 if m.group(1) == '-' else 1
+            if m.group(3):
+                rolls = [random.randint(1, int(m.group(3))) for _ in range(int(m.group(2) or 1))]
+                if m.group(4):
+                    rolls = sorted(rolls, reverse=m.group(4) == 'h')[:int(m.group(5))]
+                result['rolls'] += [sign * r for r in rolls]
+            else:
+                result['modifier'] += sign * int(m.group(6))
+            pos = m.end()
+        if not result['rolls']:
+            raise ValueError(f"Invalid dice notation: {notation}")
+        result['total'] = sum(result['rolls']) + result['modifier']
+        return result
     
     def format_result(self, result: Dict) -> str:
         """Format a roll result for display with colors"""
@@ -145,7 +167,7 @@ class DiceRoller:
             is_crit = result.get('natural_20', False)
             is_fumble = result.get('natural_1', False)
 
-            rolls_str = '+'.join(str(r) for r in result['rolls'])
+            rolls_str = '+'.join(str(r) for r in result['rolls']).replace('+-', '-')
             base = f"🎲 {result['notation']}: {Colors.CYAN}[{rolls_str}]{Colors.RESET}"
 
             if result['modifier'] != 0:
@@ -185,7 +207,7 @@ def main():
     
     if len(sys.argv) < 2:
         print('Usage: dice.py "[label: ]<notation>" ...')
-        print("Examples: 1d20, 3d6+2, 2d20kh1 (advantage), 2d20kl1 (disadvantage)")
+        print("Examples: 1d20, 3d6+2, 8d6+4d4, 2d20kh1 (advantage), 2d20kl1 (disadvantage)")
         print('Several at once: "Stealth DC 15: 1d20+7" "Guard: 1d20+2"')
         sys.exit(1)
     

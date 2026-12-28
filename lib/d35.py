@@ -10,6 +10,7 @@ command keeps iterative attacks, threats and confirmations out of the GM's head.
          [--pa 3 --hands 2 [--pa-factor 3]] [--times 2] [--dr 5] [--miss 20]
   save   "Guard 1:+3" "Guard 2:+3" --dc 16 [--half 28] [--evasion]
   check  "Hide:+12" --dc 20      |  check "Hide:+12" --vs "Guard Spot:+3"
+  slots  "sorcerer 6" --score 18      spells per day with the bonus ones (Cha/Int/Wis score)
   xp     --level 4 --cr 3 [--count 2] [--party 3]
   build  "swordsage 3, fighter 1" --abilities str=16,dex=20,con=10,int=12,wis=14,cha=8
   ac     armor=4 dex=5 wis=2
@@ -231,6 +232,50 @@ def build(levels: str, abilities: Dict[str, int], human: bool = False) -> Dict[s
     }
 
 
+def bonus_slots(spell_level: int, modifier: int) -> int:
+    """Bonus spells a day for a high ability (PHB Table 1-1)."""
+    return (modifier - spell_level) // 4 + 1 if 1 <= spell_level <= modifier else 0
+
+
+def slots_from_table(text: str, level: int) -> Dict[int, Tuple[int, int]]:
+    """{spell level: (base, domain)} from a class page's printed table. A 0 stays: the
+    class gets its bonus spells there. Raises when the row cannot be read with certainty."""
+    head = re.search(r"(?:^|\s)((?:0(?:th)?\s+)?1st\s+2nd(?:\s+\d(?:rd|th))*)\s*$", text, re.M)
+    row = head and re.search(rf"^{level}(?:st|nd|rd|th)?\s+\+\d.*$", text[head.end():], re.M)
+    if not row:
+        raise ValueError("no spells-per-day table on that page")
+    columns = [int(re.match(r"\d", c).group(0)) for c in head.group(1).split()]
+    cells = row.group(0).split()[-len(columns):]
+    if not all(re.fullmatch(r"\d+(\+1)?|[—–?-]", c) for c in cells):
+        raise ValueError(f"the table's row for level {level} is damaged ({row.group(0)}); look it up elsewhere")
+    out = {}
+    for spell_level, cell in zip(columns, cells):
+        if cell[0].isdigit():
+            base, _, domain = cell.partition("+")
+            out[spell_level] = (int(base), int(domain or 0))
+    return out
+
+
+def spells_per_day(text: str, level: int, score: int) -> Dict[int, Tuple[int, int]]:
+    """The table's row plus bonus spells; levels the score is too low for are left out."""
+    mod = ability_mod(score)
+    return {lvl: (base + bonus_slots(lvl, mod), domain)
+            for lvl, (base, domain) in slots_from_table(text, level).items()
+            if score >= 10 + lvl and base + bonus_slots(lvl, mod) + domain > 0}
+
+
+def class_text(name: str) -> str:
+    """The page of a class, from the SRD or the other books."""
+    import srd35
+    for _, _, _, page in srd35.find(srd35.load(), name):
+        if re.search(r"Hit Die\s*:\s*d\d", srd35.plain(page)[:600]):
+            return srd35.plain(page)
+    found = srd35.class_page(name)
+    if not found:
+        raise ValueError(f"no class page for {name!r}")
+    return found[0][1]
+
+
 # Bonuses that stop working against a touch attack / when flat-footed.
 _NOT_TOUCH = {"armor", "shield", "natural"}
 _NOT_FLAT = {"dex", "dodge"}
@@ -295,6 +340,8 @@ def main():
     target = p.add_mutually_exclusive_group(required=True)
     target.add_argument("--vs", metavar="NAME", help="target in the tracked fight; its AC is used and never printed")
     target.add_argument("--ac", type=int, help="only outside a tracked fight")
+    p.add_argument("--touch", action="store_true", help="with --vs: touch AC (rays, touch spells)")
+    p.add_argument("--flat", action="store_true", help="with --vs: flat-footed AC")
     p.add_argument("--dmg", required=True)
     p.add_argument("--crit", default="20/x2")
     p.add_argument("--extra", help="dice not multiplied on a critical (sneak attack, flaming)")
@@ -305,7 +352,8 @@ def main():
     p.add_argument("--dr", type=int, default=0)
     p.add_argument("--miss", type=int, default=0, help="concealment miss chance in percent")
     p = sub.add_parser("save")
-    p.add_argument("who", nargs="+", help='"Name:+3"')
+    p.add_argument("who", nargs="+", help='"Name:+3", or with --type a name from the tracked fight')
+    p.add_argument("--type", choices=["fort", "ref", "will"], help="take the bonus from the fight; an enemy's stays hidden")
     p.add_argument("--dc", type=int, required=True)
     p.add_argument("--half", type=int, help="damage; a success takes half")
     p.add_argument("--evasion", action="store_true", help="a success takes none")
@@ -314,6 +362,9 @@ def main():
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--dc", type=int)
     g.add_argument("--vs", help='opposed: "Guard Spot:+3"')
+    p = sub.add_parser("slots")
+    p.add_argument("levels", help='one class: "wizard 11"')
+    p.add_argument("--score", type=int, required=True, help="the class's casting ability, items included")
     p = sub.add_parser("xp")
     p.add_argument("--level", type=int, required=True)
     p.add_argument("--cr", required=True, help="3 or 1/2")
@@ -336,7 +387,9 @@ def main():
         if args.action == "attack":
             if args.vs:
                 from combat_manager import CombatManager
-                args.ac = CombatManager().armor_class(args.vs)
+                args.ac = CombatManager().armor_class(args.vs, args.touch, args.flat)
+            elif args.touch or args.flat:
+                raise ValueError("--touch and --flat go with --vs; --ac is the AC to beat as it is")
             low, mult = parse_crit(args.crit)
             bonuses, damage = parse_bonuses(args.bonus), args.dmg
             if args.pa:
@@ -349,11 +402,19 @@ def main():
             text = _show_attack(out, args.vs or "")
         elif args.action == "save":
             out, lines = [], []
-            for name, bonus in map(parse_named, args.who):
+            for who in args.who:
+                if args.type and not re.search(r":\s*[+-]?\d+$", who):
+                    from combat_manager import CombatManager
+                    name, (bonus, hidden) = who, CombatManager().save_bonus(who, args.type)
+                else:
+                    (name, bonus), hidden = parse_named(who), False
                 r = {"name": name, **saving_throw(bonus, args.dc)}
-                line = f"🎲 {name}: {r['die']}{bonus:+d} = {r['total']} vs DC {args.dc} {'✓' if r['success'] else '✗'}"
+                mark = "✓" if r["success"] else "✗"
+                line = (f"🎲 {name}: {mark} {'saves' if r['success'] else 'fails'}" if hidden
+                        else f"🎲 {name}: {r['die']}{bonus:+d} = {r['total']} vs DC {args.dc} {mark}")
                 if args.half is not None:
-                    r["damage"] = (0 if args.evasion else args.half // 2) if r["success"] else args.half
+                    r["damage"] = ((0 if args.evasion else max(min(1, args.half), args.half // 2))
+                                   if r["success"] else args.half)
                     line += f" → {r['damage']}"
                 out.append(r); lines.append(line)
             text = "\n".join(lines)
@@ -382,6 +443,17 @@ def main():
             each = one * args.count // max(1, args.party)
             out = {"per_creature": one, "each": each}
             text = f"{one} XP per creature × {args.count} ÷ {max(1, args.party)} = {each} XP each"
+        elif args.action == "slots":
+            m = re.fullmatch(r"\s*(.+?)\s+(\d+)\s*", args.levels)
+            if not m:
+                raise ValueError("write one class and its level: 'wizard 11'")
+            found = spells_per_day(class_text(m.group(1)), int(m.group(2)), args.score)
+            if not found:
+                raise ValueError(f"no spells yet at that level with a score of {args.score}")
+            out = {str(k): {"slots": n, "domain": d} for k, (n, d) in found.items()}
+            text = (f"{args.levels}, score {args.score}: " + ", ".join(
+                        f"level {k}: {n}" + (f"+{d} domain" if d else "") for k, (n, d) in found.items())
+                    + "\nNot included: specialist wizard (+1 of each level), feats, items")
         elif args.action == "build":
             scores = {k.strip().lower(): int(v) for k, _, v in
                       (part.partition("=") for part in args.abilities.split(","))}

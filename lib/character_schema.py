@@ -195,6 +195,9 @@ def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
             hp['current'] = min(value, int(hp.get('current', old)) + max(0, value - old))
             hp['max'] = value
             sheet['hp'] = hp
+        elif key == 'spells':
+            from spells import set_spells
+            set_spells(sheet, value)
         elif key == '+features':
             lines = [value] if isinstance(value, str) else list(value)
             features = list(sheet.get('features') or [])

@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from character_schema import can_do, first_name
 from entity_manager import EntityManager
-from game_core import apply_harm, heal, hp_state, live_ac, add_condition, remove_condition
+from game_core import apply_harm, effect_bonus, heal, hp_state, live_ac, add_condition, remove_condition
+from spells import is_spell
 from world_kit import WorldKit
 
 
@@ -46,7 +47,7 @@ class CombatManager(EntityManager):
 
     def add_combatant(self, name: str, hp: int, ac: int = 10,
                       initiative: int = 0, side: str = 'enemy',
-                      stats: str = None) -> Dict[str, Any]:
+                      stats: str = None, touch: int = None, flat: int = None) -> Dict[str, Any]:
         data = self._load()
         if not data.get('active'):
             data = self.start()
@@ -56,6 +57,7 @@ class CombatManager(EntityManager):
         }
         if stats:
             combatant['stats'] = stats
+        combatant.update({k: v for k, v in (('touch', touch), ('flat', flat)) if v is not None})
         data.setdefault('combatants', []).append(combatant)
         self._sort(data)
         self._save(data)
@@ -173,7 +175,8 @@ class CombatManager(EntityManager):
 
         def clean(sheet) -> bool:
             conditions = sheet.get('conditions') or []
-            gone = [x for x in conditions if any(re.search(p, str(x).strip(), re.I) for p in patterns)]
+            gone = [x for x in conditions if any(re.search(p, str(x).strip(), re.I) for p in patterns)
+                    and not is_spell(sheet, x)]
             if gone:
                 sheet['conditions'] = [x for x in conditions if x not in gone]
                 ended.extend(str(x) for x in gone)
@@ -225,11 +228,71 @@ class CombatManager(EntityManager):
             conditions = conditions + list(sheet.get('conditions') or [])
         return live_ac(base, conditions, low_is_good=self._low_first())
 
-    def armor_class(self, name: str) -> int:
+    # Effects that don't help against a touch, or when caught flat-footed.
+    NOT_TOUCH = re.compile(r"armou?r|shield(?! of faith)|barkskin|natural|vestment", re.I)
+    NOT_FLAT = re.compile(r"haste|dodge|defen[sc]", re.I)
+
+    def set_ac(self, name: str, **values: Optional[int]) -> Optional[Dict[str, Any]]:
+        """Write a combatant's AC, touch or flat-footed AC during the fight."""
+        data = self._load()
+        c = self._find(data, name)
+        if c is None:
+            return None
+        c.update({k: v for k, v in values.items() if v is not None})
+        self._save(data)
+        return c
+
+    def _other_ac(self, c, touch: bool, flat: bool) -> int:
+        """Touch or flat-footed AC with the active effects that count for it."""
+        sheet = self._sheet(c, self._sheets())
+        text = str(c.get('stats') or '')
+
+        def base(key: str, field: str, word: str) -> int:
+            said = re.search(rf"\b{word}(?:-footed)?\s*:?\s*(\d+)", text, re.I)
+            value = sheet.get(field) if isinstance(sheet.get(field), int) else c.get(key)
+            if value is None and said:
+                value = int(said.group(1))
+            if value is None:
+                raise ValueError(f"{c['name']}'s {'touch' if key == 'touch' else 'flat-footed'} AC is not written: "
+                                 f"gm-combat.sh ac \"{c['name']}\" --{key} N")
+            return value
+
+        values = [base('touch', 'ac_touch', 'touch')] if touch else []
+        values += [base('flat', 'ac_flat_footed', 'flat')] if flat else []
+        full = sheet['ac'] if isinstance(sheet.get('ac'), int) else c['ac']
+        # Both at once: what touch loses and what flat-footed loses are different bonuses.
+        total = sum(values) - (full if len(values) == 2 else 0)
+        effects = [str(x) for x in (c.get('conditions') or []) + (list(sheet.get('conditions') or []))
+                   if not (touch and self.NOT_TOUCH.search(str(x).split('(')[0]))
+                   and not (flat and self.NOT_FLAT.search(str(x).split('(')[0]))]
+        return total + effect_bonus(effects, "AC").get("", 0)
+
+    SAVES = {'fort': r"F(?:ort(?:itude)?)?", 'ref': r"R(?:ef(?:lex)?)?", 'will': r"W(?:ill)?"}
+
+    def save_bonus(self, name: str, which: str) -> tuple:
+        """(bonus, is it secret) of someone in the fight: a hero's from the sheet, an
+        enemy's from the 'F+3 R+0 W-2' in their stats."""
+        c = self._find(self._load(), name)
+        if c is None:
+            raise ValueError(f"no {name!r} in the tracked fight; write \"{name}:+3\"")
+        sheet = self._sheet(c, self._sheets())
+        conditions = (c.get('conditions') or []) + list(sheet.get('conditions') or [])
+        said = re.search(rf"\b{self.SAVES[which]}\s*:?\s*([+-]\d+)", str(c.get('stats') or ''))
+        saves = sheet.get('saves')
+        value = saves.get(which) if isinstance(saves, dict) else None
+        if not isinstance(value, int):
+            value = int(said.group(1)) if said else None
+        if value is None:
+            raise ValueError(f"{c['name']}'s saves are not written; put 'F+3 R+0 W-2' in --stats, or write \"{name}:+3\"")
+        return value + effect_bonus(conditions, "saves").get("", 0), c.get('side', 'enemy') == 'enemy'
+
+    def armor_class(self, name: str, touch: bool = False, flat: bool = False) -> int:
         """Someone's AC right now, for an attack that must not print it."""
         c = self._find(self._load(), name)
         if c is None:
             raise ValueError(f"no {name!r} in the tracked fight; add them, or give --ac")
+        if touch or flat:
+            return self._other_ac(c, touch, flat)
         return int(re.match(r"-?\d+(?: → (-?\d+))?", str(self._ac(c, self._sheets()))).group(0).split(" → ")[-1])
 
     def next_turn(self) -> Dict[str, Any]:
@@ -316,10 +379,15 @@ def main():
     p.add_argument('--ac', type=int, default=10); p.add_argument('--init', type=int, default=0)
     p.add_argument('--side', choices=['enemy', 'party'], default='enemy')
     p.add_argument('--stats', help='attack, saves, specials: kept with the fight, shown on its turn')
+    p.add_argument('--touch', type=int, help='touch AC (3.5: rays, touch spells)')
+    p.add_argument('--flat', type=int, help='flat-footed AC')
     p.add_argument('--count', type=int, default=1, help='several alike: "Orc 1", "Orc 2", ...')
     p = sub.add_parser('initiative', help='set new numbers: "Orc=4" "Thora=9"'); p.add_argument('values', nargs='+')
     p = sub.add_parser('hp'); p.add_argument('name'); p.add_argument('delta', type=int)
     p = sub.add_parser('condition'); p.add_argument('name'); p.add_argument('op', choices=['add', 'remove']); p.add_argument('condition')
+    p = sub.add_parser('ac', help='write or change AC during the fight'); p.add_argument('name')
+    for kind in ('ac', 'touch', 'flat'):
+        p.add_argument(f'--{kind}', type=int)
     sub.add_parser('next-turn')
     sub.add_parser('next-round')
     p = sub.add_parser('turn', help="go straight to someone's turn"); p.add_argument('name')
@@ -340,7 +408,7 @@ def main():
     elif args.action == 'add-enemy':
         names = [args.name] if args.count < 2 else [f"{args.name} {n + 1}" for n in range(args.count)]
         out = [m.add_combatant(n, args.hp, ac=args.ac, initiative=args.init, side=args.side,
-                               stats=args.stats) for n in names]
+                               stats=args.stats, touch=args.touch, flat=args.flat) for n in names]
         out = out[0] if len(out) == 1 else out
     elif args.action == 'initiative':
         try:
@@ -353,6 +421,8 @@ def main():
             sys.exit(emit_error(f"{hero['name']}'s hit points are on the sheet, not here: "
                                 "gm-player.sh hp (hero) or gm-npc.sh hp (companion)", json_mode=json_mode))
         out = m.modify_hp(args.name, args.delta)
+    elif args.action == 'ac':
+        out = m.set_ac(args.name, ac=args.ac, touch=args.touch, flat=args.flat)
     elif args.action == 'condition':
         out = m.set_condition(args.name, args.op, args.condition)
     elif args.action == 'next-turn':

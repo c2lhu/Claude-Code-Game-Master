@@ -732,7 +732,8 @@ class NPCManager(EntityManager):
         conditions = sheet.get('conditions', [])
 
         if action == 'add':
-            if condition in conditions:
+            from spells import may_expend       # a spell prepared twice can be spent twice
+            if condition in conditions and not may_expend(sheet, condition):
                 print(f"[INFO] {name} already has condition: {condition}")
                 return True
             conditions.append(condition)

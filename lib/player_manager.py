@@ -201,7 +201,9 @@ class PlayerManager(EntityManager):
         conditions = char.get('conditions', [])
         if conditions:
             summary += f" | Conditions: {', '.join(conditions)}"
-        return summary
+        from spells import summary as spell_summary
+        spells = spell_summary(char)
+        return summary + (f"\n{spells}" if spells else "")
 
     def show_all_players(self) -> List[str]:
         """Summary line for the active PC (single-character campaigns)."""
@@ -1135,7 +1137,8 @@ class PlayerManager(EntityManager):
 
         if action == 'add':
             # Case-insensitive dedup
-            if condition.lower() not in [c.lower() for c in conditions]:
+            from spells import may_expend       # a spell prepared twice can be spent twice
+            if condition.lower() not in [c.lower() for c in conditions] or may_expend(char, condition):
                 conditions.append(condition)
                 char['conditions'] = conditions
                 if not self._save_character(name, char):

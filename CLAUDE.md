@@ -152,6 +152,7 @@ The party are people at the table with the player, not scenery. You play them, a
 | **What an NPC now remembers about the player** (a slight, a kindness, a debt, a lie they caught) | `gm-npc.sh update "<name>" "<event>"` — surfaces back under them in scene context next time they're present |
 | Character look (PC/NPC) | `gm-player.sh set-appearance` / `gm-npc.sh set-appearance` (the 11-field `visual_appearance` — author at creation, update when the look changes) |
 | Condition (PC) | `gm-condition.sh` |
+| Spell cast, slots, a caster's rest (D&D 3.5, hero and companions) | `gm-spells.sh cast` / `set` / `rest` |
 | PC death | `gm-player.sh kill` (status dead + log) — then run Death Protocol |
 | Play pack / one name from the book | `gm-playpack.sh set` / `stage` / `from-book "<name>"` |
 | Location moved | `gm-session.sh move` |

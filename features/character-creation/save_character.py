@@ -17,6 +17,7 @@ sys.path.insert(0, str(lib_path))
 from campaign_manager import CampaignManager
 from world_kit import WorldKit
 import visual_appearance as va_mod
+from spells import set_spells
 
 def calculate_modifier(score):
     """Calculate ability modifier from ability score"""
@@ -178,6 +179,23 @@ def save_character(character_data):
     for field in kit.edition().get('sheet_fields', []):
         if field in character_data:
             character[field] = character_data[field]
+
+    # An xp-table edition: nobody of level 5 has the XP of a beginner.
+    table = [0] + list(kit.edition().get('xp_thresholds') or [])
+    level = character['level']
+    if len(table) > 1 and isinstance(level, int) and 1 < level <= len(table):
+        raw = character['xp']
+        have = raw.get('current') if isinstance(raw, dict) else raw
+        if not isinstance(have, (int, float)) or have < table[level - 1]:
+            have = table[level - 1]
+            warnings.append(f"xp set to {have:,}, the least a level {level} character has")
+        character['xp'] = {"current": int(have), "next_level": table[level] if level < len(table) else int(have)}
+
+    if character_data.get('spells') and kit.kit() in ('dnd35', 'adnd2e'):
+        try:
+            set_spells(character, character_data['spells'])
+        except (ValueError, TypeError) as e:
+            return {"error": f"spells: {e}"}
 
     # Get the active campaign directory
     campaign_mgr = CampaignManager()
