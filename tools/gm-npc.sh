@@ -182,6 +182,11 @@ case "$ACTION" in
         $PYTHON_CMD "$LIB_DIR/npc_manager.py" demote "$NAME"
         ;;
 
+    kill|revive|fix)
+        # kill "<name>" [--cause "..."] | revive "<name>" [--hp N] | fix "<name>" "<words of a wrong event>" "<what is true>"
+        $PYTHON_CMD "$LIB_DIR/npc_manager.py" "$ACTION" "$NAME" "$@"
+        ;;
+
     hp)
         if [ "$#" -ne 1 ]; then
             echo "Usage: gm-npc.sh hp <name> <+/-amount>"

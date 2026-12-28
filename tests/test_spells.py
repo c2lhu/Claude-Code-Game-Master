@@ -367,6 +367,15 @@ def test_table_rows_without_dashes_are_read_from_the_left():
         d35.slots_from_table(page, 6)
 
 
+def test_an_empty_special_column_is_not_a_spell_level():
+    page = ("Level BAB Fort Ref Will Special 0th 1st 2nd\n4th +2 +4 +1 +4 Lore 4 3\n5th +2 +4 +1 +4 — 4 3 2\n"
+            "6th +3 +5 +2 +5\n7th +3 +5 +2 +5")
+    assert d35.slots_from_table(page, 5) == {0: (4, 0), 1: (3, 0), 2: (2, 0)}
+    for level in (6, 7):
+        with pytest.raises(ValueError, match="damaged"):
+            d35.slots_from_table(page, level)
+
+
 def test_class_features_are_found_by_name():
     page = ("<p>Hit Die : d6.</p><p>Sneak Attack : extra damage</p><p>more about it</p>"
             "<p>Trapfinding : finds traps</p>")

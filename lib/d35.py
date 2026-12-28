@@ -108,6 +108,7 @@ def attack_routine(bonuses: List[int], ac: int, damage: str, threat: int = 20, m
             if extra:
                 dealt += roll(extra, rng)
             a["damage"] = max(0, max(1, dealt) - dr)
+            a["absorbed"] = max(1, dealt) - a["damage"]
         attacks.append(a)
     return {"ac": ac, "attacks": attacks, "hits": sum(a["hit"] for a in attacks),
             "damage": sum(a["damage"] for a in attacks),
@@ -280,13 +281,15 @@ def slots_from_table(text: str, level: int) -> Dict[int, Tuple[int, int]]:
             if len(cells) == len(columns) or not re.fullmatch(r"\d+(\+1)?|[—–?-]", word):
                 break
             cells.insert(0, word)
+        while len(cells) > 1 and not cells[0][0].isdigit() and any(c[0].isdigit() for c in cells):
+            cells.pop(0)            # the dash of an empty "Special" column
         return cells
 
     cells = tail(row.group(0))
     before = re.search(rf"^{level - 1}(?:st|nd|rd|th)?\s+\+\d.*$", text[head.end():], re.M)
     short = len(cells) < len(columns) and any(not c[0].isdigit() for c in cells)
     unsure = len(cells) < len(columns) and level > 1 and not before
-    if short or unsure or (before and len(cells) < len(tail(before.group(0)))):
+    if not cells or short or unsure or (before and len(cells) < len(tail(before.group(0)))):
         raise ValueError(f"the table's row for level {level} is damaged ({row.group(0)}); look it up elsewhere")
     out = {}
     for spell_level, cell in zip(columns, cells):
@@ -405,12 +408,42 @@ def _show_attack(r: Dict[str, Any], hidden: str = "") -> str:
             line += "✓"
             if a["threat"]:
                 line += f" threat, confirm {a['confirm']} " + ("⚔ CRITICAL" if a["critical"] else "no")
-            line += f" → {a['damage']}"
+            line += f" → {a['damage']}" + (f" ({a['absorbed']} absorbed)" if a.get("absorbed") else "")
         lines.append(line)
     lines.append(f"Total: {r['hits']} hit(s), {r['damage']} damage")
     if r["massive"]:
         lines.append("Massive damage (50+ from one attack): Fort DC 15 or die")
     return "\n".join(lines)
+
+
+def _attack_and_apply(names: str, bonuses: List[int], damage: str, args: Any, low: int, mult: int) -> Tuple[Dict[str, Any], str]:
+    """Each attack at the first of `names` still standing, its damage written as it lands."""
+    from combat_manager import CombatManager
+    cm = CombatManager()
+    total, lines = {"attacks": [], "hits": 0, "damage": 0, "massive": False}, []
+    for bonus in bonuses:
+        target = cm.standing(names)
+        if target is None:
+            lines.append(f"{names}: already down, no roll")
+            break
+        vital = not cm.no_vitals(target)
+        crit = (low, mult) if vital else (21, 1)
+        extra = "+".join(filter(None, (args.flat_extra, args.sneak if vital and not args.miss else None))) or None
+        one = attack_routine([bonus], cm.armor_class(target, args.touch, args.flat), damage, *crit, extra,
+                             args.dr, args.miss, args.times)
+        line = _show_attack(one, target).split("\n")[0]
+        if one["hits"]:
+            left, absorbed = (one["damage"], "") if args.dr else cm.reduce_by_effects(target, one["damage"])
+            one["damage"] = one["attacks"][0]["damage"] = left
+            line += (f" ({absorbed})" if absorbed else "") + f" · {cm.hurt(target, left)}"
+        lines.append(line)
+        if one["massive"]:
+            lines.append(f"Massive damage (50+ from one attack): {target} makes a Fort save DC 15 or dies")
+        total["attacks"].append({**one["attacks"][0], "target": target})
+        total["hits"] += one["hits"]
+        total["damage"] += one["damage"]
+        total["massive"] = total["massive"] or one["massive"]
+    return total, "\n".join(lines)
 
 
 def main():
@@ -433,6 +466,8 @@ def main():
     p.add_argument("--pa", type=int, default=0, help="Power Attack points")
     p.add_argument("--hands", type=int, choices=[1, 2], default=1)
     p.add_argument("--pa-factor", type=float, help="damage per Power Attack point, when a feat changes it (Leap Attack)")
+    p.add_argument("--apply", action="store_true", help="with --vs: write the damage at once; several names "
+                   "(\"Orc 2, Orc 3\") mean the first who still stands, attack by attack")
     p.add_argument("--times", type=int, default=1, help="damage multiplier besides the critical (valorous charge: 2)")
     p.add_argument("--dr", type=int, default=0)
     p.add_argument("--miss", type=int, default=0, help="concealment miss chance in percent")
@@ -440,7 +475,10 @@ def main():
     p.add_argument("who", nargs="+", help='"Name:+3", or with --type a name from the tracked fight')
     p.add_argument("--type", choices=["fort", "ref", "will"], help="take the bonus from the fight; an enemy's stays hidden")
     p.add_argument("--dc", type=int, required=True)
-    p.add_argument("--half", type=int, help="damage; a success takes half")
+    p.add_argument("--half", help="damage, or its dice (10d6, rolled once for all); a success takes half")
+    p.add_argument("--cl", type=int, help="caster level + Spell Penetration: checked against each 'SR 17' in the fight first")
+    p.add_argument("--energy", help="fire, cold, ...: resistance and immunity in the stats count")
+    p.add_argument("--apply", action="store_true", help="write the damage at once and skip whoever is down (names from the fight)")
     p.add_argument("--evasion", action="store_true", help="a success takes none")
     p.add_argument("--improved-evasion", action="store_true", help="a success takes none, a failure half")
     p = sub.add_parser("check")
@@ -467,7 +505,7 @@ def main():
     p.add_argument("--party", type=int, default=1, help="how many share it")
     p = sub.add_parser("build")
     p.add_argument("levels")
-    p.add_argument("--abilities", required=True, help="str=16,dex=20,...")
+    p.add_argument("--abilities", default="", help="str=16,dex=20,...; without it every modifier is 0")
     p.add_argument("--human", action="store_true")
     p = sub.add_parser("ac")
     p.add_argument("parts", nargs="+", help="armor=4 dex=5 natural=2 ...")
@@ -484,8 +522,18 @@ def main():
                 raise ValueError("--dr is 0 or more, --miss 0 to 100, --times 1 or more")
             for dice in filter(None, (args.dmg, args.extra, args.sneak)):
                 roll(dice)              # a typo is an error on a miss too
+            if args.apply and not args.vs:
+                raise ValueError("--apply goes with --vs")
             if args.vs:
                 from combat_manager import CombatManager
+                everyone, target = args.vs, args.vs
+                if args.apply:
+                    target = CombatManager().standing(everyone)
+                    if target is None:
+                        out, text = {"attacks": [], "hits": 0, "damage": 0}, f"{everyone}: already down, no roll"
+                        emit(out, json_mode=True) if json_mode else print(text)
+                        return
+                args.vs = target
                 args.ac = CombatManager().armor_class(args.vs, args.touch, args.flat)
             elif args.touch or args.flat:
                 raise ValueError("--touch and --flat go with --vs; --ac is the AC to beat as it is")
@@ -495,6 +543,7 @@ def main():
                 low, mult, lost = 21, 1, "no vital spots: critical hits and sneak attacks do nothing extra"
             elif args.sneak and args.miss:
                 lost = "no sneak attack against concealment"
+            args.flat_extra = args.extra
             if args.sneak and not lost:
                 args.extra = f"{args.extra}+{args.sneak}" if args.extra else args.sneak
             bonuses, damage = parse_bonuses(args.bonus), args.dmg
@@ -504,18 +553,37 @@ def main():
                 gained = (math.floor(args.pa * args.pa_factor) if args.pa_factor
                           else power_attack_bonus(args.pa, args.hands, factor))
                 damage += f"+{gained}"
+            if args.apply:
+                out, text = _attack_and_apply(everyone, bonuses, damage, args, low, mult)
+                text += f"\n({lost})" if lost else ""
+                emit(out, json_mode=True) if json_mode else print(text)
+                return
             out = attack_routine(bonuses, args.ac, damage, low, mult, args.extra, args.dr, args.miss, args.times)
             text = _show_attack(out, args.vs or "") + (f"\n({lost})" if lost else "")
         elif args.action == "save":
-            if (args.half or 0) < 0:
-                raise ValueError("--half is the damage, 0 or more")
             out, lines = [], []
+            if args.half is not None:
+                dice, args.half = args.half, roll(args.half)
+                if args.half < 0:
+                    raise ValueError("--half is the damage, 0 or more")
+                if "d" in dice.lower():
+                    lines.append(f"🎲 {dice} = {args.half}")
+            from combat_manager import CombatManager
+            cm = CombatManager() if args.apply or args.cl is not None or args.energy else None
             for who in args.who:
                 if args.type and not re.search(r":\s*[+-]?\d+$", who):
-                    from combat_manager import CombatManager
                     name, (bonus, hidden) = who, CombatManager().save_bonus(who, args.type)
                 else:
                     (name, bonus), hidden = parse_named(who), False
+                if args.apply and cm.standing(name) is None:
+                    lines.append(f"{name}: already down")
+                    continue
+                if args.cl is not None and (wall := cm.spell_resistance(name)):
+                    die = random.randint(1, 20)
+                    if die + args.cl < wall:
+                        out.append({"name": name, "resisted": True, "damage": 0})
+                        lines.append(f"🎲 {name}: spell resistance holds ({die}{args.cl:+d} = {die + args.cl}) ✗")
+                        continue
                 r = {"name": name, **saving_throw(bonus, args.dc)}
                 mark = "✓" if r["success"] else "✗"
                 line = (f"🎲 {name}: {mark} {'saves' if r['success'] else 'fails'}" if hidden
@@ -523,7 +591,12 @@ def main():
                 if args.half is not None:
                     r["damage"] = ((0 if args.evasion or args.improved_evasion else max(min(1, args.half), args.half // 2))
                                    if r["success"] else args.half // 2 if args.improved_evasion else args.half)
+                    if args.energy:
+                        resist = cm.energy(name, args.energy)
+                        r["damage"] = 0 if resist is None else max(0, r["damage"] - resist)
                     line += f" → {r['damage']}"
+                    if args.apply:
+                        line += f" · {cm.hurt(name, r['damage'])}"
                 out.append(r); lines.append(line)
             text = "\n".join(lines)
         elif args.action == "check":
@@ -576,12 +649,20 @@ def main():
             if not found:
                 raise ValueError(f"no spells yet at that level with a score of {args.score}")
             out = {str(k): {"slots": n, "domain": d} for k, (n, d) in found.items()}
+            low = ""
+            if int(m.group(2)) > 1:
+                try:
+                    before = spells_per_day(class_text(m.group(1)), int(m.group(2)) - 1, args.score)
+                    low = "".join(f"\nThe source prints fewer level {k} spells here than one level earlier: check the book"
+                                  for k, (n, _) in before.items() if found.get(k, (0, 0))[0] < n)
+                except ValueError:
+                    pass
             text = (f"{args.levels}, score {args.score}: " + ", ".join(
                         f"level {k}: {n}" + (f"+{d} domain" if d else "") for k, (n, d) in found.items())
-                    + "\nNot included: specialist wizard (+1 of each level), feats, items")
+                    + low + "\nNot included: specialist wizard (+1 of each level), feats, items")
         elif args.action == "build":
             scores = {k.strip().lower(): int(v) for k, _, v in
-                      (part.partition("=") for part in args.abilities.split(","))}
+                      (part.partition("=") for part in args.abilities.split(",") if part.strip())}
             out = build(args.levels, scores, args.human)
             s = out["saves"]
             text = (f"Level {out['level']} | attack {'/'.join(f'{b:+d}' for b in out['attacks'])} | "

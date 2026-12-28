@@ -548,6 +548,8 @@ def main():
     p.add_argument("--hit", type=int, default=0, help="situational bonus to the roll")
     p.add_argument("--attacks", type=int, default=1, help="this round (3/2 = 1, then 2)")
     p.add_argument("--mult", type=int, default=1, help="backstab multiplier")
+    p.add_argument("--apply", action="store_true", help="with --vs: write the damage at once; several names "
+                   "(\"Zombie 2, Zombie 3\") mean the first who still stands, attack by attack")
     p.add_argument("--natural-20", choices=["none", "double", "extra"], help="default: the kit's house rule")
     p = sub.add_parser("save")
     p.add_argument("who", nargs="+", help='"Name:fighter 10 +3", "Name:hd 5+6", "Name:14"')
@@ -589,10 +591,33 @@ def main():
     try:
         lines = []
         hidden = getattr(args, "vs", None) if args.action in ("attack", "brawl") else None
-        if hidden:
+        applying = getattr(args, "apply", False)
+        if applying and not hidden:
+            raise ValueError("--apply goes with --vs")
+        if hidden and not applying:
             from combat_manager import CombatManager
             args.ac = CombatManager().armor_class(hidden)
-        if args.action == "attack":
+        if args.action == "attack" and applying:
+            from combat_manager import CombatManager
+            rule = args.natural_20 or str(_house_rules().get("natural_20", "none"))
+            attack(0, 0, args.dmg, 99)          # a typo in the damage is an error on a miss too
+            out, cm = {"attacks": [], "hits": 0, "damage": 0}, CombatManager()
+            for n in range(max(1, args.attacks)):
+                target = cm.standing(hidden)
+                if target is None:
+                    lines.append(f"{hidden}: already down, no roll")
+                    break
+                # The multiplier is a backstab's: the first attack's only.
+                one = attack(args.thac0, cm.armor_class(target), args.dmg, args.hit, 1, args.mult if n == 0 else 1, rule)
+                for a in one["attacks"]:        # more than one when a natural 20 gives another
+                    roll_text = f"{a['die']}{args.hit:+d} = {a['total']}" if args.hit else f"{a['die']}"
+                    natural = " (natural 20)" if a["die"] == 20 else " (natural 1)" if a["die"] == 1 else ""
+                    lines.append(f"🎲 {roll_text}{natural} at {target}: "
+                                 + (f"✓ → {a['damage']} · {cm.hurt(target, a['damage'])}" if a["hit"] else "✗"))
+                    out["attacks"].append({**a, "target": target})
+                    out["hits"] += bool(a["hit"])
+                    out["damage"] += a["damage"] if a["hit"] else 0
+        elif args.action == "attack":
             rule = args.natural_20 or str(_house_rules().get("natural_20", "none"))
             out = attack(args.thac0, args.ac, args.dmg, args.hit, args.attacks, args.mult, rule)
             for a in out["attacks"]:
@@ -632,6 +657,8 @@ def main():
                 tied = any(o is not e and o["initiative"] == e["initiative"] for o in out)
                 lines.append(f"{i + 1}. {e['name']}: {e['die']}{e['modifier']:+d} = {e['initiative']}"
                              + (" (same time)" if tied else ""))
+            from combat_manager import CombatManager
+            CombatManager().take_order({e["name"]: e["initiative"] for e in out})
         elif args.action == "build":
             scores = {k.strip().lower(): v.strip() for k, _, v in
                       (part.partition("=") for part in args.abilities.split(",") if part)}

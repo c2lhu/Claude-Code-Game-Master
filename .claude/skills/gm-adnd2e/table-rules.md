@@ -34,6 +34,7 @@ The others are: silenced −2, invisible −2, camouflaged −1 to −3, strong 
 
 No medium or heavy crossbow can be cocked while levitating.
 **Firing into a melee:** the shot may go at anyone in it. `into-melee "Garrick:M" "Ghoul 1:M" "Ogre:L"` picks who (S ½, M 1, L 2, H 4, G 6); then roll the attack against that one. Warn the player before the shot.
+**Burning oil:** thrown lit, to 30 ft: 2d6 the first round and 1d6 the next to whoever it hits, 1–3 to those within 3 ft, friends too. Holy water: 2–7 to undead, splash 2. A miss lands nearby.
 **Related weapon:** half the untrained penalty, rounded up (warrior −1, priest and rogue −2, wizard −3). Families: hand axe, battle axe · short, long, composite bow · crossbows · dagger, knife · glaive, halberd, bardiche, voulge, guisarme and their mixes · harpoon, spear, trident, javelin · maces, morning star, flail, hammer, club · military fork, ranseur, spetum, partisan · scimitar, bastard, long, broad sword · sling, staff sling.
 **Monsters against weapon immunity:** 4+1 HD hits as +1, 6+2 as +2, 8+3 as +3, 10+4 as +4. Never characters or NPCs.
 

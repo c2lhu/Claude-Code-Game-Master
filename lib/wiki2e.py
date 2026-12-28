@@ -198,6 +198,8 @@ def main(argv=None):
     missing = 0
     for name in a.names:
         found = find(con, name, books)
+        if not found and re.search(r"\s*\([^)]*\)$", name):       # "Bless (PHB)": the page has another suffix
+            found = find(con, re.sub(r"\s*\([^)]*\)$", "", name), books)
         if not found:
             missing += 1
             near = store.search(con, name, 6, title_only=True) or store.search(con, name, 6)

@@ -30,6 +30,7 @@ class CombatManager(EntityManager):
         super().__init__(world_state_dir)
         self.combat_file = "combat_state.json"
         self.kit = WorldKit(world_state_dir)
+        self._base = world_state_dir
         self.ran_out: List[str] = []        # effects that ended with the last command
 
     def _load(self) -> Dict[str, Any]:
@@ -49,13 +50,13 @@ class CombatManager(EntityManager):
     def add_combatant(self, name: str, hp: int, ac: int = 10,
                       initiative: int = 0, side: str = 'enemy',
                       stats: str = None, touch: int = None, flat: int = None,
-                      kind: str = None) -> Dict[str, Any]:
+                      kind: str = None, most: int = None) -> Dict[str, Any]:
         data = self._load()
         if not data.get('active'):
             data = self.start()
         name = self._free_name(data, name, side)
         combatant = {
-            'name': name, 'hp_current': int(hp), 'hp_max': int(hp),
+            'name': name, 'hp_current': int(hp), 'hp_max': max(int(hp), int(most or 0)),
             'ac': int(ac), 'conditions': [], 'initiative': int(initiative), 'side': side,
         }
         if stats:
@@ -155,6 +156,122 @@ class CombatManager(EntityManager):
             c['hp_current'] = heal(c['hp_current'], c['hp_max'], delta)
         self._save(data)
         return c
+
+    def standing(self, names: str) -> Optional[str]:
+        """The first of 'Zombie 2, Zombie 3' that can still be hit; None when all are down."""
+        data, sheets = self._load(), self._sheets()
+        for name in (n.strip() for n in names.split(',')):
+            c = self._find(data, name)
+            if c is None:
+                raise ValueError(f"no {name!r} in the tracked fight; add them, or give --ac")
+            if not self._left(c) and hp_state(self._with_sheet_hp(c, sheets)['hp_current'], self._fate(c)[0]) != 'dead':
+                return c['name']
+        return None
+
+    # 'Stoneskin (DR 10/adamantine, 72 left)', also '80 pts' or 'absorbs up to 100'
+    _DR = re.compile(r"\bDR (\d+)\s*/\s*(\w+)", re.I)
+    _POOL = re.compile(r"(\d+)(?=\s*(?:pts|points|left|of \d+ left)\b)|(?<=up to )(\d+)", re.I)
+
+    def reduce_by_effects(self, name: str, damage: int) -> tuple:
+        """(damage left, what to say) after a hero's own damage reduction, whose remaining
+        points are written back; the effect goes when they are used up."""
+        c = self._find(self._load(), name)
+        sheet = self._sheet(c, self._sheets())
+        effects = list(sheet.get('conditions') or [])
+        at = next((i for i, x in enumerate(effects) if self._DR.search(str(x))), None)
+        if at is None or damage <= 0:
+            return damage, ""
+        text = str(effects[at])
+        most, pool = int(self._DR.search(text).group(1)), self._POOL.search(text)
+        left = int(pool.group(0)) if pool else None
+        taken = min(damage, most, left if left is not None else most)
+        note = f"{taken} absorbed"
+        if left is not None:
+            note += f", {left - taken} left" if left > taken else f", and {text.split('(')[0].strip()} is used up"
+            if left > taken:
+                effects[at] = text[:pool.start()] + str(left - taken) + text[pool.end():]
+            else:
+                del effects[at]
+            self._write_effects(name, effects)
+        return damage - taken, note
+
+    def _write_effects(self, name: str, effects: List[str]) -> None:
+        pc = self.json_ops.load_json("character.json") or {}
+        if pc.get('name') and first_name(pc['name']) == first_name(name):
+            pc['conditions'] = effects
+            self.json_ops.save_json("character.json", pc)
+            return
+        npcs = self.json_ops.load_json("npcs.json") or {}
+        for who, npc in npcs.items():
+            if isinstance(npc, dict) and npc.get('is_party_member') and first_name(who) == first_name(name):
+                npc.setdefault('character_sheet', {})['conditions'] = effects
+                self.json_ops.save_json("npcs.json", npcs)
+                return
+
+    def energy(self, name: str, kind: str) -> Optional[int]:
+        """Resistance to an energy in someone's stats or effects ('resist fire 10'); None
+        when immune."""
+        c = self._find(self._load(), name)
+        text = "; ".join([str(c.get('stats') or '')] + [str(x) for x in (c.get('conditions') or [])
+                         + list(self._sheet(c, self._sheets()).get('conditions') or [])])
+        if re.search(rf"\bimmun\w*[^;]*\b{kind}\b", text, re.I):
+            return None
+        m = re.search(rf"\bresist\w*[^;]*?\b{kind}\b\D{{0,4}}(\d+)", text, re.I)
+        return int(m.group(1)) if m else 0
+
+    def hurt(self, name: str, damage: int) -> str:
+        """Damage written where that one's hit points are kept: the hero's sheet, a
+        companion's, or the tracker. Returns how they are now: heroes in numbers, enemies
+        only by how they look."""
+        import contextlib
+        import io
+        c = self._find(self._load(), name)
+        sheet = self._sheet(c, self._sheets())
+        if damage > 0 and sheet:
+            pc = self.json_ops.load_json("character.json") or {}
+            with contextlib.redirect_stdout(io.StringIO()):
+                if pc.get('name') and first_name(pc['name']) == first_name(name):
+                    from player_manager import PlayerManager
+                    PlayerManager(self._base).modify_hp(pc['name'], -damage)
+                else:
+                    from npc_manager import NPCManager
+                    npcs = self.json_ops.load_json("npcs.json") or {}
+                    who = next(n for n, d in npcs.items() if isinstance(d, dict) and d.get('is_party_member')
+                               and d.get('status') != 'dead' and first_name(n) == first_name(name))
+                    NPCManager(self._base).update_npc_hp(who, -damage)
+        elif damage > 0:
+            self.modify_hp(name, -damage)
+        c = self._with_sheet_hp(self._find(self._load(), name), self._sheets())
+        now, most, state = c['hp_current'], max(1, c['hp_max']), hp_state(c['hp_current'], self._fate(c)[0])
+        if c.get('side') == 'party':
+            return f"{c['name']}: {now}/{c['hp_max']} HP" + ("" if state == 'ok' else f" ({state})")
+        look = ('Dead' if state == 'dead' else 'Down' if now <= 0 else 'Critical' if now < most * .25
+                else 'Bloodied' if now < most * .5 else 'Wounded' if now <= most * .75 else 'Healthy')
+        return f"{c['name']}: [{look}]"
+
+    def take_order(self, rolled: Dict[str, int]) -> bool:
+        """The numbers of an initiative roll, written into the fight, so that the order on
+        the player's screen is the one being played. Whoever did not roll goes last."""
+        data = self._load()
+        order = data.get('combatants') or []
+        if not order:
+            return False
+        found = {}
+        for who, number in rolled.items():
+            c = self._find(data, who) or next((c for c in order if first_name(c['name']) == first_name(who)), None) \
+                or next((c for c in order if who.lower() in c['name'].lower().split()), None)
+            if c:
+                found[id(c)] = number
+        if not found:
+            return False
+        last = (max(found.values()) + 1) if self._low_first() else (min(found.values()) - 1)
+        for c in order:
+            c['initiative'] = int(found.get(id(c), last))
+        self._sort(data)
+        sheets = self._sheets()
+        data['turn_index'] = next((i for i, c in enumerate(order) if self._acts(self._with_sheet_hp(c, sheets))), 0)
+        self._save(data)
+        return True
 
     def set_condition(self, name: str, action: str, condition: str) -> Optional[Dict[str, Any]]:
         data = self._load()
@@ -280,7 +397,8 @@ class CombatManager(EntityManager):
         if pc.get('name'):
             out[pc['name'].lower()] = pc
         for name, npc in npcs.items():
-            if isinstance(npc, dict) and npc.get('is_party_member') and npc.get('status') != 'dead':
+            if isinstance(npc, dict) and npc.get('is_party_member') and npc.get('status') != 'dead' \
+                    and 'dead' != (npc.get('character_sheet') or {}).get('status'):
                 out[name.lower()] = npc.get('character_sheet') or {}
         return out
 
@@ -393,6 +511,9 @@ class CombatManager(EntityManager):
             'rounds': data.get('round', 1),
             'combatants': [c['name'] for c in data.get('combatants', [])],
             'left': [c['name'] for c in data.get('combatants', []) if self._left(c)],
+            # Allies without a sheet: nothing else keeps their wounds for the next fight.
+            'allies': [f"{c['name']} {c['hp_current']}/{c['hp_max']}" for c in data.get('combatants', [])
+                       if c.get('side') == 'party' and not self._sheet(c, self._sheets())],
             'defeated': [c['name'] for c in data.get('combatants', []) if c.get('hp_current', 1) <= 0],
         }
         self._save({})  # clear — combat is over
@@ -463,6 +584,7 @@ def main():
     p.add_argument('--stats', help='attack, saves, specials: kept with the fight, shown on its turn')
     p.add_argument('--touch', type=int, help='touch AC (3.5: rays, touch spells)')
     p.add_argument('--flat', type=int, help='flat-footed AC')
+    p.add_argument('--max', type=int, help='full hit points, for someone who comes in wounded')
     p.add_argument('--kind', choices=CombatManager.KINDS,
                    help='undead and constructs are destroyed at 0 HP; none of these takes critical or sneak damage')
     p.add_argument('--count', type=int, default=1, help='several alike: "Orc 1", "Orc 2", ...')
@@ -497,7 +619,8 @@ def main():
         names = [args.name] if args.count < 2 else [f"{args.name} {n + 1}" for n in range(args.count)]
         try:
             out = [m.add_combatant(n, args.hp, ac=args.ac, initiative=args.init, side=args.side,
-                                   stats=args.stats, touch=args.touch, flat=args.flat, kind=args.kind) for n in names]
+                                   stats=args.stats, touch=args.touch, flat=args.flat, kind=args.kind,
+                                   most=args.max) for n in names]
         except ValueError as e:
             sys.exit(emit_error(str(e), json_mode=json_mode))
         out = out[0] if len(out) == 1 else out
@@ -544,6 +667,7 @@ def main():
         if args.action == 'end':
             print(f"Combat over after {out['rounds']} round(s). Down: {', '.join(out['defeated']) or 'nobody'}"
                   + (f". Left: {', '.join(out['left'])}" if out['left'] else "")
+                  + (f". Allies with no sheet, start their next fight there (--max): {', '.join(out['allies'])}" if out['allies'] else "")
                   + (f". Over with the fight: {', '.join(out['recovered'])}" if out['recovered'] else ""))
         else:
             print(m.header())

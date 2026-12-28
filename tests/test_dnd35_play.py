@@ -189,7 +189,9 @@ def srd(monkeypatch):
     ("longsword", "19–20/x2"), ("heavy crossbow", "50 gp"), ("stunned", "drops everything"),
     ("ring of protection", "deflection"), ("Melf's Acid Arrow", "Sor/Wiz 2"),
     ("wand of cure light wounds", "750 gp x spell level"), ("adult red dragon", "Dragon (Fire)"),
-    ("elf", "+2 Dexterity"), ("monster:elf", "Hit Dice"), ("poison", "Clr 4"), ("rule:poison", "Fortitude save")])
+    ("elf", "+2 Dexterity"), ("monster:elf", "Hit Dice"), ("poison", "Clr 4"), ("rule:poison", "Fortitude save"),
+    ("cure light wounds potion", "50 gp"), ("red dragon 5", "Dragon (Fire)"), ("acid arow", "Did you mean, or look up one by one: Acid Arrow"),
+    ("+1 stunned longsword", "stunned, longsword"), ("  ", "an empty name")])
 def test_things_without_a_heading_are_found(srd, name, found):
     assert found in srd(name)
 
@@ -355,3 +357,24 @@ def test_the_tracker_refuses_nonsense_and_a_second_start(party):
     assert CombatManager(world).is_active()
     for args in (("", "5"), ("Orc", "0"), ("Orc", "5", "--count", "0")):
         assert _tool(world, "gm-combat.sh", "add-enemy", *args).returncode == 1
+
+
+def test_a_companions_own_xp_levels_them_and_never_costs_a_level(party, capsys):
+    world, read = party
+    nm = NPCManager(world)
+    nm.patch_npc_sheet("Bram Vane", {"class": "Fighter 5", "level": 5, "xp": 14900})
+    sheet = lambda: read("npcs.json")["Bram Vane"]["character_sheet"]
+    assert nm.update_npc_xp("Bram Vane", 200) and "LEVEL_UP to 6" in capsys.readouterr().out
+    assert (sheet()["level"], sheet()["xp"], sheet()["level_up_pending"]) == (6, 15100, True)
+    assert nm.update_npc_xp("Bram Vane", -100) and not nm.update_npc_xp("Bram Vane", -1)
+    assert sheet()["xp"] == 15000
+
+
+def test_writing_hit_points_writes_the_state_too(camp):
+    pm = PlayerManager(camp[0])
+    status = lambda: camp[1]("character.json").get("status")
+    pm.modify_hp("Ash", -36)
+    pm.patch({"hp": {"current": 12}})
+    assert status() == "alive"
+    pm.patch({"hp": {"current": -2}})
+    assert status() == "dying"

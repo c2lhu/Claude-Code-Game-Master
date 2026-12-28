@@ -52,6 +52,7 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
                       "enemies_die_at_zero": True},
         "initiative": "low",          # lowest acts first, rolled again every round
         "xp_by_class": True,          # adnd2e.xp_thresholds
+        "count_rounds": True,         # 'Bless (+1 to hit, 6 rounds)' counts itself down
         # The table's standing rules, printed in the KIT block of every campaign. A campaign
         # changes one by setting the same key in its ruleset.json (false = by the book).
         "house_rules": {

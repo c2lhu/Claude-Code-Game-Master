@@ -6,6 +6,7 @@ Supports standard notation: 1d20, 3d6+2, 2d20kh1 (advantage), etc.
 
 import random
 import re
+import sys
 from typing import List, Tuple, Dict
 
 # Import colors for formatted output
@@ -203,6 +204,20 @@ def roll_formatted(notation: str) -> str:
     return _roller.format_result(result)
 
 
+def plain_check(label: str, result: Dict) -> bool:
+    """A 20 or 1 on what is not an attack or a save, in an edition where that means nothing."""
+    if not (result.get('natural_20') or result.get('natural_1')) or not label.strip() \
+            or re.search(r"attack|save|fort|ref|will|confirm|hit\b", label, re.I):
+        return False
+    try:
+        import os
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from world_kit import WorldKit
+        return WorldKit().kit() == "dnd35"
+    except Exception:
+        return False
+
+
 def main():
     """CLI interface for dice rolling"""
     import sys
@@ -221,7 +236,10 @@ def main():
         for arg in sys.argv[1:]:
             arg = re.sub("[\u2212\u2013\u2012](?=\\d)", "-", arg)      # a typographic minus
             label, sep, notation = arg.rpartition(':')
-            line = roller.format_result(roller.roll(notation))
+            result = roller.roll(notation)
+            line = roller.format_result(result)
+            if plain_check(label, result):          # a bare number: the total decides
+                line = re.sub(r" (?:⚔️|💀) .*$", f" (natural {result['rolls'][0]}: no automatic result on a check)", line)
             lines.append(f"{label.strip()}: {line}" if sep else line)
         out = "\n".join(lines)
         if not sys.stdout.isatty():

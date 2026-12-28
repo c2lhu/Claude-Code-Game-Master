@@ -138,7 +138,8 @@ def find(entries, name):
 
 CORE = "barbarian bard cleric druid fighter monk paladin ranger rogue sorcerer wizard".split()
 ALIASES = {"turn undead": "turn or rebuke undead", "rebuke undead": "turn or rebuke undead",
-           "attack of opportunity": "attacks of opportunity", "grappled": "grappling",
+           "5-foot step": "take 5-foot step", "five-foot step": "take 5-foot step", "readying an action": "ready",
+           "ready an action": "ready", "attack of opportunity": "attacks of opportunity", "grappled": "grappling",
            "negative level": "energy drain and negative levels", "ability damage": "ability score loss",
            "ability drain": "ability score loss", "starvation": "starvation and thirst", "swimming": "swim",
            # a player's race; "monster:elf" is the stat block
@@ -147,7 +148,7 @@ ALIASES = {"turn undead": "turn or rebuke undead", "rebuke undead": "turn or reb
 # Pages whose entries are labelled lines or table rows, not headings.
 LINES = ("abilitiesAndConditions", "weapons", "armor", "goodsAndServices", "specialMaterials", "injuryAndDeath",
          "magicItemsAW", "magicItemsICA", "magicItemsPRR", "magicItemsSSW", "magicItemsWI", "magicItemsCreation",
-         "initiativeAndAoO", "movement", "carryingAndExploration", "wildernessAndEnvironment")
+         "initiativeAndAoO", "combatModifiers", "specialAttacks", "actionsInCombat", "movement", "carryingAndExploration", "wildernessAndEnvironment")
 # The SRD leaves out the wizards' names: Melf's Acid Arrow is Acid Arrow there.
 WIZARDS = re.compile(r"^(bigby|drawmij|evard|leomund|melf|mordenkainen|nystul|otiluke|otto|rary|tasha|tenser)['\u2019]?s ", re.I)
 _SIZE_OR_AGE = re.compile(r"^(fine|diminutive|tiny|small|medium|large|huge|gargantuan|colossal|elder|greater|wyrmling|very young|"
@@ -157,7 +158,7 @@ _SIZE_OR_AGE = re.compile(r"^(fine|diminutive|tiny|small|medium|large|huge|garga
 def line_entry(name, pages=LINES):
     """[(page, text)] for what the SRD keeps in a table row or a labelled line: weapons,
     armour, goods, magic items, conditions."""
-    out, want = [], key(name)
+    out, want = [], key(re.sub(r"\(.*?\)", "", name)) or key(name)
     for page in pages:
         found = []
         try:
@@ -177,12 +178,16 @@ def line_entry(name, pages=LINES):
 def other_wording(entries, name):
     """The SRD's own name for something, as (note, entry): wizards' names, sizes and ages of
     monsters, and wands, scrolls and potions, which are priced by their spell."""
+    name = re.sub(r"^(.+?) (wand|scroll|potion|oil)$", r"\2 of \1", name, flags=re.I)       # "haste potion"
     m = re.match(r"(wand|scroll|potion|oil) of (.+)", name, re.I)
     if m:
         price = {"wand": "750 gp x spell level x caster level, 50 charges", "scroll": "25 gp x spell level x caster level"}
         hits = [h for h in find(entries, m.group(2)) if "/spells" in h[2]]
         return [(f"{name}: {price.get(m.group(1).lower(), '50 gp x spell level x caster level')} "
                  "(level 0 counts as 1/2), plus costly components. The spell:", h) for h in hits[:1]]
+    bare = re.sub(r"\s*\(.*?\)", "", re.sub(r"\s+\d+$", "", name)).strip()        # "fighter 4", "X (Y)"
+    if bare != name and bare and find(entries, bare):
+        return [(f"{name}:", h) for h in find(entries, bare)[:1]]
     if WIZARDS.match(name):
         rest = WIZARDS.sub("", name)
         return [(f"{name}:", h) for h in (find(entries, rest) or find(entries, f"mage's {rest}"))[:1]]
@@ -233,6 +238,18 @@ OLD_BOOKS = ("sword-and-fist", "tome-and-blood", "defenders-of-the-faith", "mast
 def _edition_order(found):
     """3.5 before 3.0; among those the Spell Compendium, which has the last word on a spell."""
     return ("/spell-compendium" not in found[0], any(f"/{b}" in found[0] for b in OLD_BOOKS))[::-1]
+
+
+def suggestions(entries, name):
+    """What someone who typed this may have meant: a slip of the keys, or something the SRD
+    describes in parts, like a +1 flaming longsword."""
+    import difflib
+    titles = {re.sub(r"\s*[\[(].*", "", e[1]).lower(): e[1] for e in entries}
+    close = [titles[t] for t in difflib.get_close_matches(name.lower(), titles, 3, 0.82)]
+    parts = [w for w in re.findall(r"[a-z'-]{4,}", name.lower()) if w not in ("with", "from", "greater", "lesser")]
+    if not close and 1 < len(parts) + name.startswith("+") <= 4:
+        close = [w for w in (parts + ([" ".join(parts)] if len(parts) > 1 else [])) if find(entries, w) or line_entry(w)]
+    return close
 
 
 def class_page(name):
@@ -304,6 +321,11 @@ def main():
             return 1
     missing = 0
     for name in a.names:
+        name = " ".join(name.split())
+        if not words(name):
+            missing += 1
+            print("[NOT FOUND] an empty name")
+            continue
         only_class = name.lower().startswith("class:")
         name = name[6:].strip() if only_class else name
         if only_class or name.lower() in CLASS_FIRST:
@@ -366,6 +388,10 @@ def main():
             if UNREACHED:
                 print(f"[NOT REACHED] {name}: not in the SRD, and {', '.join(dict.fromkeys(UNREACHED))} did not answer. "
                       "It may well exist: say so, and try again later")
+                continue
+            meant = suggestions(entries, name)
+            if meant:
+                print(f"[NOT FOUND] {name}. Did you mean, or look up one by one: {', '.join(meant)}")
                 continue
             near = sorted({e[1] for e in entries if key(name) and all(w in words(e[1]) for w in words(name))})
             print(f"[NOT FOUND] {name}. In the SRD with those words: {', '.join(near[:8]) or 'nothing'}")

@@ -163,8 +163,10 @@ default, so existing campaigns are untouched.
 | Arithmetic (persists nothing) | `gm-d35.sh` → `lib/d35.py` | `gm-adnd2e.sh` → `lib/adnd2e.py` |
 | Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: a local index of the 2e wiki, built once by `gm-rules.sh setup-2e <dump>` |
 | HP: `lethality: negative-hp`, floor from `hp_floor()`, names from `hp_state()` | 0 disabled, below dying, −10 dead | Death's Door: 0 to −9 dying, −10 dead; enemies die at 0. `"lethality": "gritty"` = dead at 0 |
+| Damage: `attack --apply`, `CombatManager.hurt` | written to the tracker, or to a hero's or companion's sheet; `save --apply` for a spell on several enemies, Stoneskin counts itself | `attack --apply` |
+| Rolled order | once a fight | `gm-adnd2e.sh init` writes it into the tracker (`take_order`) |
 | Creature kinds (`gm-combat.sh add-enemy --kind`) | undead and constructs are destroyed at 0; they, oozes, plants and elementals take no critical or sneak damage | not used |
-| Effects | `(+1 AC, 7 rounds)` loses a round as its bearer's turn begins (`count_rounds`); `(+9 temp HP)` takes damage first; the same effect again replaces the old one | temporary hit points and replacing only |
+| Effects | `(+1 AC, 7 rounds)` loses a round as its bearer's turn begins (`count_rounds`); `(+9 temp HP)` takes damage first; the same effect again replaces the old one | the same |
 | Initiative | high first; new numbers mid-fight are a delay and keep the turn | low first, re-rolled each round with `gm-combat.sh initiative` |
 | When a fight ends | `Expended:` maneuvers and *charging* are removed (`ends_with_fight`); a spell marked that way stays until a rest (`spells.is_spell`) | nothing |
 | Spells left today, hero and companions | `gm-spells.sh` → `lib/spells.py`, kept as `spells` on the sheet; the number per day from `gm-d35.sh slots`, read off the class table | same tool, not used by its skill |

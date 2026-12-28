@@ -6,6 +6,7 @@ Handles NPC creation, updates, and tagging operations
 
 import copy
 import json
+import re
 import sys
 from typing import Dict, List, Optional, Any
 from pathlib import Path
@@ -457,6 +458,17 @@ class NPCManager(EntityManager):
     # Party Member Methods
     # ==========================================
 
+    def full_name(self, name: str) -> str:
+        """'Nachen Jon' -> 'Constable Nachen Jon': the one NPC whose name holds these words.
+        Nobody, or more than one, leaves the name as it was given."""
+        npcs = self._load_entities(self.npcs_file) or {}
+        if name in npcs:
+            return name
+        words = lambda text: re.findall(r"\w+", str(text).lower())
+        want = set(words(name))
+        same = [n for n in npcs if words(n) == words(name)] or [n for n in npcs if want and want <= set(words(n))]
+        return same[0] if len(same) == 1 else name
+
     def _load_party_member(self, name: str):
         """Load and validate an NPC as a party member.
         Returns (npcs_dict, name) on success, or (None, None) on failure (with error printed).
@@ -616,6 +628,10 @@ class NPCManager(EntityManager):
             return False
 
         sheet = npcs[name].get('character_sheet', {})
+        from world_kit import WorldKit
+        table = WorldKit(self._kit_base).edition().get('xp_thresholds')
+        if table:
+            return self._level_npc(npcs, name, amount, [0, *table])
         old_xp = sheet.get('xp', 0)
         new_xp = max(0, old_xp + amount)
         npcs[name]['character_sheet']['xp'] = new_xp
@@ -629,6 +645,84 @@ class NPCManager(EntityManager):
             print(f"[SUCCESS] {name} XP: {old_xp} → {new_xp}{f' ({share})' if share else ''}")
             return True
         return False
+
+    def kill_npc(self, name: str, cause: str = "") -> bool:
+        """A companion's death, written once: no more turns, XP or healing, and the others
+        remember. The sheet stays, for a burial or a raising."""
+        npcs, name = self._load_party_member(name)
+        if npcs is None:
+            return False
+        sheet = npcs[name].setdefault('character_sheet', {})
+        if npcs[name].get('status') == 'dead':
+            print(f"[INFO] {name} is already dead")
+            return True
+        npcs[name]['status'] = sheet['status'] = 'dead'
+        hp = sheet.setdefault('hp', {'current': 0, 'max': 1})
+        hp['current'] = min(0, self._lethality()[1], int(hp.get('current') or 0))
+        npcs[name].setdefault('events', []).append(
+            {'event': f"Died{': ' + cause if cause else ''}", 'timestamp': self.get_timestamp()})
+        if not self._save_entities(self.npcs_file, npcs):
+            return False
+        print(f"DEATH {name} has died{': ' + cause if cause else ''}")
+        return True
+
+    def revive_npc(self, name: str, hp: int = 1) -> bool:
+        npcs, name = self._load_party_member(name)
+        if npcs is None:
+            return False
+        sheet = npcs[name].setdefault('character_sheet', {})
+        points = sheet.setdefault('hp', {'current': 0, 'max': 1})
+        if npcs[name].get('status') != 'dead' and hp_state(int(points.get('current') or 0), self._lethality()[0]) != 'dead':
+            print(f"[ERROR] {name} is not dead: gm-npc.sh hp heals them")
+            return False
+        npcs[name].pop('status', None)
+        sheet.pop('status', None)
+        points['current'] = max(1, min(int(hp), int(points.get('max') or 1)))
+        # "Dead: ..." written by hand among the conditions goes with it
+        sheet['conditions'] = [c for c in sheet.get('conditions') or [] if not str(c).lower().startswith('dead')]
+        if not self._save_entities(self.npcs_file, npcs):
+            return False
+        print(f"REVIVED {name}: {points['current']}/{points.get('max')} HP")
+        return True
+
+    def fix_event(self, name: str, words: str, new: str) -> bool:
+        """Replace the newest thing an NPC remembers that contains `words`; empty removes it."""
+        npcs = self._load_entities(self.npcs_file)
+        events = (npcs.get(name) or {}).get('events') or []
+        at = next((i for i in range(len(events) - 1, -1, -1)
+                   if words.strip() and words.strip().lower() in str(events[i].get('event', '')).lower()), None)
+        if at is None:
+            print(f"[ERROR] {name} remembers nothing that contains: {words}")
+            return False
+        if new.strip():
+            events[at]['event'] = new.strip()
+        else:
+            del events[at]
+        if not self._save_entities(self.npcs_file, npcs):
+            return False
+        print(f"[SUCCESS] {name}: {'replaced' if new.strip() else 'removed'}")
+        return True
+
+    def _level_npc(self, npcs, name: str, amount: int, table) -> bool:
+        """A companion's own XP in an edition with one table: it levels them like a shared
+        award does, and XP they pay never costs a level."""
+        from player_manager import PlayerManager
+        sheet = npcs[name].setdefault('character_sheet', {})
+        raw, level = sheet.get('xp', 0), int(sheet.get('level') or 1)
+        old = int((raw.get('current') if isinstance(raw, dict) else raw) or 0)
+        least = table[level - 1] if level <= len(table) else 0
+        if amount < 0 and max(old, least) + amount < least:
+            print(f"[ERROR] {name} has {max(old, least)} XP and cannot go below {least} at level {level}. A lost level: "
+                  f"gm-npc.sh sheet \"{name}\" '{{\"level\": {level - 1}, \"xp\": N}}'")
+            return False
+        rose = PlayerManager(self._kit_base)._share_xp(sheet, amount, {'level': 0, 'xp': 0})
+        if rose:
+            sheet['level_up_pending'] = True
+        if not self._save_entities(self.npcs_file, npcs):
+            return False
+        print(f"[SUCCESS] {name} XP: {old} → {sheet['xp']}"
+              + (f" — LEVEL_UP to {rose}! Write it: gm-npc.sh sheet \"{name}\" '{{...}}'" if rose else ""))
+        return True
 
     def patch_npc_sheet(self, name: str, patch: Dict[str, Any]) -> bool:
         """Several fields of a companion's sheet in one write (a level-up)."""
@@ -963,6 +1057,13 @@ def main():
     update_parser.add_argument('name', help='NPC name')
     update_parser.add_argument('event', help='Event description')
 
+    kill_parser = subparsers.add_parser('kill', help="A companion's death")
+    kill_parser.add_argument('name'); kill_parser.add_argument('--cause', default='')
+    revive_parser = subparsers.add_parser('revive', help='A companion raised from the dead')
+    revive_parser.add_argument('name'); revive_parser.add_argument('--hp', type=int, default=1)
+    fix_parser = subparsers.add_parser('fix', help='Replace a wrong event of an NPC')
+    fix_parser.add_argument('name'); fix_parser.add_argument('words'); fix_parser.add_argument('new')
+
     # Status
     status_parser = subparsers.add_parser('status', help='Get NPC status')
     status_parser.add_argument('name', help='NPC name')
@@ -1086,6 +1187,8 @@ def main():
     from cli_output import wants_json, strip_json_flag, emit, emit_error
     json_mode = wants_json()
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
+    if getattr(args, 'name', None) and args.action != 'create':
+        args.name = NPCManager().full_name(args.name)
 
     if not args.action:
         parser.print_help()
@@ -1124,6 +1227,13 @@ def main():
 
     elif args.action == 'update':
         if not manager.update_npc(args.name, args.event):
+            sys.exit(1)
+
+    elif args.action in ('kill', 'revive', 'fix'):
+        ok = (manager.kill_npc(args.name, args.cause) if args.action == 'kill'
+              else manager.revive_npc(args.name, args.hp) if args.action == 'revive'
+              else manager.fix_event(args.name, args.words, args.new))
+        if not ok:
             sys.exit(1)
 
     elif args.action == 'status':

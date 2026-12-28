@@ -235,7 +235,7 @@ case "$ACTION" in
         echo "  revive <name> [--hp N]       - Bring a dead PC back (--reason \"...\"; HP defaults to 1)"
         echo "  become <party_member>        - Take over a party member as the active PC"
         echo "  gold <name> [+/-amount]      - Modify or show character gold"
-        echo "  inventory [name] [action]    - Manage inventory (add/remove/list; defaults to active PC + list)"
+        echo "  inventory [name] [action]    - Manage inventory (add/remove/use "2 arrows"/list; defaults to active PC + list)"
         echo "  condition <name> <action>    - Manage conditions (add/remove/list)"
         echo "  loot <name> --gold X --items - Batch add items + gold at once"
         echo "  level-check <name>           - Check XP and level status"

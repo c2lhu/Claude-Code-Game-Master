@@ -356,6 +356,15 @@ class SessionManager(EntityManager):
 
         old_location = campaign['player_position'].get('current_location', 'Unknown')
 
+        # 'Full Moon Inn, dusk, in the storm' is the Full Moon Inn, not a second place that
+        # knows nothing of the first.
+        known = self.json_ops.load_json("locations.json") or {}
+        if location not in known:
+            same = [k for k in known if location.lower().startswith(k.lower() + ',') or location.lower() == k.lower()]
+            if same:
+                print(f"[NOTE] moved to the known place '{max(same, key=len)}'; hour and weather go in gm-time.sh")
+                location = max(same, key=len)
+
         # Auto-create location and connections
         self._ensure_location_and_connection(old_location, location)
 

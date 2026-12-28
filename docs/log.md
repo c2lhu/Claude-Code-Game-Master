@@ -15,6 +15,10 @@ Swap `check` for `drift` / `noise` / `index` as needed; the flags never change.
 
 ---
 
+## 2026-12-28 — what real play taught
+
+- `docs/modules/game-core-and-world-kit.md` — attacks and spells write their own damage (`--apply`), rolled initiative goes into the tracker, a companion's death has a command. Stamps not refreshed (okf tool unavailable).
+
 ## 2026-12-28 — D&D 3.5 spellcasters
 
 - `docs/modules/game-core-and-world-kit.md`, `player-character.md` — effects counted in rounds, temporary hit points, delays and reinforcements, `UNFINISHED SHEETS` for 3.5, creature kinds in the tracker, the hero's level-up mark, `gm-spells.sh`, spells per day, what a fight's end leaves alone, starting XP. Stamps not refreshed (okf tool unavailable).

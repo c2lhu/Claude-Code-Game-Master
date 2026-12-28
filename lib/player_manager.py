@@ -425,6 +425,14 @@ class PlayerManager(EntityManager):
         except ValueError as e:
             print(f"[ERROR] {e}")
             return False
+        hp = char.get('hp')
+        if {'hp', 'hp_max'} & set(patch) and char.get('status') != 'dead' and isinstance(hp, dict) \
+                and isinstance(hp.get('current'), int):
+            state = hp_state(hp['current'], self.world_kit().lethality())      # the same reading as modify_hp
+            if state != 'ok':
+                char['status'] = 'disabled' if state == 'disabled' else 'dying'
+            elif char.get('status') in ('dying', 'disabled'):
+                char['status'] = 'alive'
         if not self._save_character(char['name'], char):
             return False
         print(f"[SUCCESS] {char['name']}: {', '.join(changed)} written")
@@ -1062,6 +1070,19 @@ class PlayerManager(EntityManager):
             'current_gold': new_gold
         }
 
+    @staticmethod
+    def _find_item(equipment: List[str], item: str) -> Optional[int]:
+        """The item meant: the same text, then whole words, then any part ('3 arrows' is
+        not a part of '13 arrows' while something fits better)."""
+        want = item.strip().lower()
+        texts = [str(e).lower() for e in equipment]
+        for fits in (lambda t: t == want, lambda t: re.search(rf"(?<!\w){re.escape(want)}(?!\w)", t),
+                     lambda t: want in t and not want[:1].isdigit()):
+            at = next((i for i, t in enumerate(texts) if fits(t)), None)
+            if at is not None:
+                return at
+        return None
+
     def modify_inventory(self, name: str, action: str, item: Optional[str] = None) -> Dict[str, Any]:
         """
         Add, remove, or list inventory items
@@ -1108,12 +1129,7 @@ class PlayerManager(EntityManager):
             }
 
         elif action == 'remove':
-            # Find item (case-insensitive partial match)
-            found_idx = None
-            for idx, eq in enumerate(equipment):
-                if item.lower() in eq.lower():
-                    found_idx = idx
-                    break
+            found_idx = self._find_item(equipment, item)
 
             if found_idx is None:
                 print(f"[ERROR] Item '{item}' not found in inventory")
@@ -1131,6 +1147,27 @@ class PlayerManager(EntityManager):
                 'item': removed_item,
                 'equipment': equipment
             }
+
+        elif action == 'use':
+            # 'use "2 arrows"': 17 arrows become 15; the last one goes.
+            m = re.match(r"\s*(\d+)\s+(.+)", item)
+            count, what = (int(m.group(1)), m.group(2).strip()) if m else (1, item.strip())
+            at = next((i for i, e in enumerate(equipment) if re.match(rf"\d+\s+{re.escape(what)}\s*(\(|$)", str(e), re.I)), None)
+            if at is None:
+                at = next((i for i, e in enumerate(equipment) if re.match(rf"\d+\s.*\b{re.escape(what)}", str(e), re.I)), None)
+            if at is None:
+                print(f"[ERROR] no counted {what!r} ('17 arrows') in the inventory")
+                return {'success': False, 'error': 'item_not_found'}
+            have, rest = re.match(r"(\d+)(.*)", equipment[at], re.S).groups()
+            if count < 1 or int(have) < count:
+                print(f"[ERROR] only {equipment[at]}")
+                return {'success': False, 'error': 'not_enough'}
+            left = int(have) - count
+            equipment[at:at + 1] = [f"{left}{rest}"] if left else []
+            if not self._save_character(name, char):
+                return {'success': False}
+            print(f"ITEM_USED {char_name}: {count} of {have}{rest}; left {left}")
+            return {'success': True, 'name': char_name, 'action': 'use', 'left': left, 'equipment': equipment}
 
         else:
             print(f"[ERROR] Unknown inventory action: {action}")
@@ -1366,7 +1403,7 @@ def main():
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
     if args.action in ('xp', 'award', 'level-check', 'hp', 'kill', 'get', 'show', 'appearance', 'set-appearance',
                        'gold', 'inventory', 'loot', 'condition') and getattr(args, 'name', None) \
-            and not (args.action == 'inventory' and args.name in ('list', 'add', 'remove')):
+            and not (args.action == 'inventory' and args.name in ('list', 'add', 'remove', 'use')):
         wrong = PlayerManager().not_the_hero(args.name)
         if wrong:
             sys.exit(emit_error(wrong, json_mode=json_mode))
@@ -1582,14 +1619,14 @@ def main():
         # Allow `inventory [name] [action] [item]` with name optional. When the
         # first positional is an action keyword, it lands in `name`; shift it so
         # it's treated as the action against the active PC.
-        actions = ('add', 'remove', 'list')
+        actions = ('add', 'remove', 'use', 'list')
         name, inv_action, item = args.name, args.inv_action, args.item
         if name in actions:
             name, inv_action, item = None, name, inv_action
         if inv_action is None:
             inv_action = 'list'
         if inv_action not in actions:
-            print(f"[ERROR] Unknown inventory action: {inv_action} (choose from add, remove, list)")
+            print(f"[ERROR] Unknown inventory action: {inv_action} (choose from add, remove, use, list)")
             sys.exit(1)
         result = manager.modify_inventory(name, inv_action, item)
         if not result.get('success'):

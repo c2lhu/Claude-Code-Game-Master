@@ -31,7 +31,8 @@ second note that says "correction": both would be recalled later.
 
 **The player can see your commands.** Never let one give a secret away: label hidden rolls
 neutrally (`"Hidden 1: 1d20+8"`, `--vs "Hidden:+8"`), keep the Bash description neutral, and
-put a secret note last in a longer command. Say nothing in the reply that a failed check
+put a secret note last in a longer command. Someone in disguise keeps the false name in every
+command, `init`, `echo` and `grep` included, until the player knows. Say nothing in the reply that a failed check
 should have hidden, nor that a hidden roll took place.
 
 **Keep the turn quick — the player is waiting.** Aim for two tool calls: one Bash call
@@ -148,6 +149,8 @@ The party are people at the table with the player, not scenery. You play them, a
 | HP/XP/gold/inventory (PC) | `gm-player.sh` (`xp` gives the same share to the whole party in D&D kits; `--solo` for a personal award) |
 | Spectacle XP (clever/effective/unique/punishing non-kill beat) | `gm-player.sh award [name] --tier minor\|major\|legendary --reason "..."` (kit-aware, level-scaled; co-awards followers in DCC; **never in AD&D 2e**, where the tool refuses it) |
 | Party NPC stats | `gm-npc.sh` |
+| Companion's death / raising · a wrong event | `gm-npc.sh kill` / `revive` · `gm-npc.sh fix "<name>" "<words from it>" "<what is true>"`, never `sed` on the files |
+| Arrows, oil, rations used | `gm-player.sh inventory "<hero>" use "2 arrows"` |
 | NPC mood/goal/secret | `gm-npc.sh set-inner` / `mood` |
 | **What an NPC now remembers about the player** (a slight, a kindness, a debt, a lie they caught) | `gm-npc.sh update "<name>" "<event>"` — surfaces back under them in scene context next time they're present |
 | Character look (PC/NPC) | `gm-player.sh set-appearance` / `gm-npc.sh set-appearance` (the 11-field `visual_appearance` — author at creation, update when the look changes) |
@@ -155,7 +158,7 @@ The party are people at the table with the player, not scenery. You play them, a
 | Spell cast, slots, a caster's rest (D&D 3.5, hero and companions) | `gm-spells.sh cast` / `set` / `rest` |
 | PC death | `gm-player.sh kill` (status dead + log) — then run Death Protocol |
 | Play pack / one name from the book | `gm-playpack.sh set` / `stage` / `from-book "<name>"` |
-| Location moved | `gm-session.sh move` |
+| Location moved | `gm-session.sh move "Full Moon Inn"`: the place's own name, the same each time. Hour and weather go in `gm-time.sh` |
 | Consequence (structured) | `gm-consequence.sh add "..." "<trigger>" --trigger-type ... --match ...` |
 | Combat | `gm-combat.sh` (optional; for fights worth tracking) |
 | Fact / note (and replacing a wrong one) | `gm-note.sh` · `gm-note.sh fix` |
