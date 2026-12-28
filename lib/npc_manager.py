@@ -629,20 +629,22 @@ class NPCManager(EntityManager):
 
         sheet = npcs[name].get('character_sheet', {})
         from world_kit import WorldKit
-        table = WorldKit(self._kit_base).edition().get('xp_thresholds')
-        if table:
-            return self._level_npc(npcs, name, amount, [0, *table])
+        edition = WorldKit(self._kit_base).edition()
+        if edition.get('xp_thresholds'):
+            return self._level_npc(npcs, name, amount, [0, *edition['xp_thresholds']])
+        if edition.get('xp_by_class'):
+            from adnd2e import level_share
+            from player_manager import PlayerManager
+            share = level_share(sheet, amount)
+            # [0] for a multi-class sheet or a class with no table: nothing to fall below
+            table = [0] if sheet.get('classes') else PlayerManager(self._kit_base)._xp_thresholds(sheet)
+            return self._level_npc(npcs, name, amount, table, f" ({share})" if share else "")
         old_xp = sheet.get('xp', 0)
         new_xp = max(0, old_xp + amount)
         npcs[name]['character_sheet']['xp'] = new_xp
 
         if self._save_entities(self.npcs_file, npcs):
-            from world_kit import WorldKit
-            share = ""
-            if WorldKit(self._kit_base).edition().get('xp_by_class'):
-                from adnd2e import level_share
-                share = level_share(sheet, amount)
-            print(f"[SUCCESS] {name} XP: {old_xp} → {new_xp}{f' ({share})' if share else ''}")
+            print(f"[SUCCESS] {name} XP: {old_xp} → {new_xp}")
             return True
         return False
 
@@ -703,8 +705,8 @@ class NPCManager(EntityManager):
         print(f"[SUCCESS] {name}: {'replaced' if new.strip() else 'removed'}")
         return True
 
-    def _level_npc(self, npcs, name: str, amount: int, table) -> bool:
-        """A companion's own XP in an edition with one table: it levels them like a shared
+    def _level_npc(self, npcs, name: str, amount: int, table, note: str = "") -> bool:
+        """A companion's own XP in a D&D edition with a table: it levels them like a shared
         award does, and XP they pay never costs a level."""
         from player_manager import PlayerManager
         sheet = npcs[name].setdefault('character_sheet', {})
@@ -720,7 +722,7 @@ class NPCManager(EntityManager):
             sheet['level_up_pending'] = True
         if not self._save_entities(self.npcs_file, npcs):
             return False
-        print(f"[SUCCESS] {name} XP: {old} → {sheet['xp']}"
+        print(f"[SUCCESS] {name} XP: {old} → {sheet['xp']}{note}"
               + (f" — LEVEL_UP to {rose}! Write it: gm-npc.sh sheet \"{name}\" '{{...}}'" if rose else ""))
         return True
 

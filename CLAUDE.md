@@ -143,8 +143,8 @@ A module paces itself: what must be learned first, who bars the way, which event
 - **A clue leads to the next step, not to the last one.** People know their own piece, and some are wrong. Nobody hands over the lair, the weakness and the way in together.
 - **The three options point different ways:** ask or look closer · get ready, rest, find help · act. Not all at the main enemy, and none at what is still held back. Never say which one is wise.
 - **The climax waits for its cause.** If the book starts it with an event (a death, a theft, a full moon), its clock is `--on event`, one segment for each step in the book. A clock that runs on hours is for pressure: another victim, a shut gate, fear in the street.
-- **XP in a module is what the module gives, in full,** however fast it levels them. "3 to 6 sessions a level" is only the default for what you make up yourself.
-- **Party below the chapter's levels:** the book's side matters come first, or another adventure, brought in by someone with a reason.
+- **XP in a module is what the module gives, in full,** however fast it levels them, divided by everyone who fought (allies and townspeople too). "3 to 6 sessions a level" is only the default for what you make up yourself.
+- **Party below the chapter's levels:** the book's side matters come first, or another published adventure, brought in by someone with a reason.
 
 ## The living world (fires on its own)
 - **Plan as you go, never pre-build.** The world grows from the table, not from a gazetteer authored before play. When you see a long-game opportunity, seed it with one of these tools and let it develop — a threat clock, an open thread, a new plot beat, or a triggered consequence. That IS the campaign's mid- to long-term planning; do not fan out a book's worth of canon up front (`/new-game` and `/import` both stop at one stage on purpose).

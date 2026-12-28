@@ -76,9 +76,17 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
             "race_level_limits": "DMG table 7 + table 8 bonus for a high prime requisite; "
                                  "beyond that, double XP per level",
             "xp_awards": "at every 8-hour rest, for real threats overcome since the last one: the XP the module "
-                         "prints, in full, divided by the party and never trimmed for pace (what it leaves out: "
-                         "DMG Tables 31 and 32), plus individual class awards by DMG Table 34; "
+                         "prints, in full and never trimmed for pace (what it leaves out: DMG Tables 31 and 32); "
                          "only where no module sets the amounts, a level takes 3 to 6 sessions",
+            "xp_shares": "each fight is divided by everyone who fought in it: when townspeople or other allies "
+                         "fight too, the party's share is smaller",
+            "xp_level_cap": "none: heroes keep all the XP and rise as many levels as it gives",
+            "xp_individual": "class awards by DMG Table 34, for significant use only; companions earn them too; "
+                             "+10% for high prime requisites",
+            "xp_ideas_and_role_play": "DMG Table 33, rarely and at its low end: at most one role-play award per hero "
+                                      "per session, given at its end",
+            "elves_rest": "by reverie: 4 hours count as a full night, and they are awake for the rest of it",
+            "check_rolls": "shown briefly; how the target number came about only when the player asks",
             "encumbrance": "gear by common sense; the weight of coins only in extreme amounts",
             "distance_and_movement": "loose: near, far, a round away; no counting of feet; day marches and chases by table-rules.md",
             "weapon_type_vs_armor": "not used",

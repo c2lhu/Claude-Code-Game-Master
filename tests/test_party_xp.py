@@ -124,7 +124,31 @@ def test_a_modules_xp_is_never_trimmed_for_pace():
     from lib.editions import edition
     rule = edition("adnd2e")["house_rules"]["xp_awards"]
     assert "never trimmed for pace" in rule and "only where no module" in rule
+    assert "everyone who fought" in edition("adnd2e")["house_rules"]["xp_shares"]
+    assert "one_level_per_award" not in edition("adnd2e")
     root = Path(__file__).parent.parent
     for name in ("CLAUDE.md", ".claude/skills/gm-adnd2e/SKILL.md", ".claude/skills/gm-dnd35/SKILL.md"):
         text = (root / name).read_text(encoding="utf-8").lower()
         assert "module" in text and ("never trim" in text or "in full" in text), name
+
+
+def test_adnd_has_no_cap_on_levels_per_award(party, dcc_world):
+    pm = party(kit="adnd2e", hero={"class": "Thief", "level": 1, "xp": 0}, Pip={"class": "Fighter", "level": 1, "xp": 0},
+               Mix={"class": "Fighter/Mage", "level": 1,
+                    "classes": {"fighter": {"level": 1, "xp": 0}, "mage": {"level": 1, "xp": 0}}})
+    r = pm.award_individual_xp("Hero", 6000)
+    assert (r["new_level"], r["current_xp"]) == (4, 6000)
+    assert _tool(dcc_world, "gm-npc.sh", "xp", "Pip", "+9000").returncode == 0
+    assert _tool(dcc_world, "gm-npc.sh", "xp", "Mix", "+12000").returncode == 0
+    npcs = json.loads((_camp(dcc_world) / "npcs.json").read_text())
+    pip, mix = (npcs[n]["character_sheet"] for n in ("Pip", "Mix"))
+    assert (pip["level"], pip["xp"]) == (4, 9000)
+    assert (mix["classes"]["fighter"]["level"], mix["classes"]["mage"]["level"]) == (3, 3)
+
+
+def test_the_tables_rulings_are_every_adnd_campaigns_default(party, dcc_world):
+    party(kit="adnd2e", hero={"class": "Thief", "level": 1, "xp": 0})
+    ctx = _tool(dcc_world, "gm-session.sh", "context").stdout
+    for words in ("xp shares = each fight is divided by everyone who fought", "xp level cap = none",
+                  "elves rest = by reverie", "check rolls = shown briefly"):
+        assert words in ctx, words

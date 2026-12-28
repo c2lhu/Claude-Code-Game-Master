@@ -170,7 +170,7 @@ default, so existing campaigns are untouched.
 | Initiative | high first; new numbers mid-fight are a delay and keep the turn | low first, re-rolled each round with `gm-combat.sh initiative` |
 | When a fight ends | `Expended:` maneuvers and *charging* are removed (`ends_with_fight`); a spell marked that way stays until a rest (`spells.is_spell`) | nothing |
 | Spells left today, hero and companions | `gm-spells.sh` → `lib/spells.py`, kept as `spells` on the sheet; the number per day from `gm-d35.sh slots`, read off the class table | same tool, not used by its skill |
-| XP | one table, at most one level per award | one per class (`xp_by_class`); a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
+| XP | one table, at most one level per award | one per class (`xp_by_class`), no cap on levels per award; a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
 | `house_rules` (`notes` are printed in the KIT block) | `power_attack_two_handed` | `natural_20`: none / double / extra; and the standing rules of the preset (`house_rules` in `lib/editions.py`), which every 2e campaign gets and overrides key by key. `excluded_sources` filters `gm-rules.sh`, `hp_reroll_percent` drives `gm-adnd2e.sh hp` |
 
 Reaching −10 prints DEAD but leaves `status: dying`: `kill` stays the only writer of

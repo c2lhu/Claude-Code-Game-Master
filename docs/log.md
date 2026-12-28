@@ -183,4 +183,7 @@ showing danger in the fiction. Doc stamps not refreshed: okf is not installed he
 
 The same day: a GM trimmed a module's XP to keep to "3 to 6 sessions a level". The table's rule
 is now that a module's own amounts are awarded in full, and that pace is only the default for
-what the GM makes up (CLAUDE.md, both edition skills, the 2e `xp_awards` house rule).
+what the GM makes up (CLAUDE.md, both edition skills, the 2e `xp_awards` house rule). Allies who
+fought take their share, and in 2e there is no cap on levels per award. The player's rulings
+from the first 2e campaign became the edition's standing `house_rules` (XP shares, individual
+awards, reverie, brief check rolls); a campaign still overrides any of them by key.
