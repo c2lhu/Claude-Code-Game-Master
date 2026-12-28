@@ -15,6 +15,7 @@ Hasted −2 · slowed +2 · higher ground −1 · set for a charge −2 · waiti
 
 ## Surprise (1d10 a side, 1–3 surprised; the modifier goes on the roll)
 The others are: silenced −2, invisible −2, camouflaged −1 to −3, strong smell +2, every 10 of them +1. The party is: fleeing −2, panicked −2, in poor light −1, in darkness −4, expecting an attack or suspicious +2. Rain −1, heavy fog −2, dead still +2.
+One roll for the party, and each hero adds their own Dexterity Reaction Adjustment to it (16 +1, 17 and 18 +2, 19 +3): the quick one may act while the rest stand surprised.
 
 ## Attack roll
 | Situation | Mod | Situation | Mod |
@@ -70,6 +71,8 @@ Death's Door as in SKILL.md: 0 is unconscious, −1 a round, dead at −10. Bind
 **50 or more from a single attack** (not a round's total): **System Shock** roll or die at once, hit points to 0 (a house rule in place of the save vs death). Raising works as usual.
 
 ## Magic
+- **No wizard spells in armor**, for a bard as for a mage (bracers, rings and cloaks are not armor). A bard in leather takes it off first or sings.
+- Before a potion or item is handed over, read who can use it (heroism: warriors only).
 - The caster must **see** the target or point. No casting on a galloping horse or a storm-tossed deck.
 - **Scroll above your level:** `scroll --level 1 --needs 18` (the level at which that spell could be cast): 5% a level to fail, then Table 112 says fizzle or backfire.
 - **Illusions:** no save unless someone disbelieves, and the player must say so **and give a reason from what the character senses**; parroting a friend's discovery needs an Intelligence check. Disbelieving something real forfeits the save. So plant clues, always. NPCs: a save, an Intelligence check, or your ruling. An "instant death" illusion does no more than force a System Shock roll. A faked spell is bound by the caster's level; a faked special attack must have been suffered by the caster; monsters up to the caster's level in Hit Dice, attacking with the caster's THAC0. What appears from nowhere is not believed. Undead are immune, except to quasi-real effects.

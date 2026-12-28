@@ -111,3 +111,21 @@ def test_straight_to_a_turn(camp):
     assert (m.turn_of("A")["turn_index"], m._load()["round"]) == (0, 2)
     assert (m.turn_of("A")["turn_index"], m._load()["round"]) == (0, 3)
     assert m.turn_of("nobody") is None
+
+
+def test_minus_takes_lines_out_and_says_when_it_cannot():
+    sheet = {"features": ["Lay on hands 2 HP/day", "Immune to disease"], "-features": ["left by an old version"]}
+    changed = patch_sheet(sheet, {"-features": ["Lay on hands 2 HP/day"], "+features": ["Lay on hands 4 HP/day"]})
+    assert sheet == {"features": ["Immune to disease", "Lay on hands 4 HP/day"]}
+    assert changed == ["features"]
+    with pytest.raises(ValueError, match="not in features: Flies"):
+        patch_sheet(sheet, {"-features": "Flies"})
+
+
+def test_plus_and_minus_work_on_any_list_and_only_on_lists():
+    sheet = {"equipment": ["Rope"], "ac": 4}
+    patch_sheet(sheet, {"+equipment": ["Lamp: lit", "Lamp: spare"], "-equipment": "Rope"})
+    assert sheet["equipment"] == ["Lamp: lit", "Lamp: spare"]
+    with pytest.raises(ValueError, match="not a list"):
+        patch_sheet(sheet, {"+ac": 1})
+    assert sheet == {"equipment": ["Lamp: lit", "Lamp: spare"], "ac": 4}

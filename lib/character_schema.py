@@ -179,13 +179,19 @@ def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
     Plain fields replace; dicts (stats, saves, skills, hp) merge. "hp_max" raises the
     current HP by the same amount. "+features" adds lines, and a line with a label
     already on the sheet ("Feats: ...", "Readied (6): ...") replaces that one.
+    "-features" takes lines out; "+" and "-" work on any list ("+equipment").
     """
     if not isinstance(patch, dict) or not patch:
         raise ValueError("give a JSON object with the fields to change")
     protected = {'id', 'name', 'level_up_pending'} & set(patch)
     if protected:
         raise ValueError(f"not changed here: {', '.join(sorted(protected))}")
+    for key in patch:
+        if key[:1] in ('+', '-') and not isinstance(sheet.get(key[1:]) or [], list):
+            raise ValueError(f"{key}: {key[1:]} is not a list; write {key[1:]} itself")
     changed = []
+    for key in [k for k in sheet if k[:1] in ('+', '-')]:
+        del sheet[key]                  # left by a version that stored them as fields
     for key, value in patch.items():
         if key == 'hp_max':
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -198,16 +204,25 @@ def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
         elif key == 'spells':
             from spells import set_spells
             set_spells(sheet, value)
-        elif key == '+features':
-            lines = [value] if isinstance(value, str) else list(value)
-            features = list(sheet.get('features') or [])
-            for line in lines:
-                at = [i for i, f in enumerate(features) if ':' in str(line) and _label(f) == _label(line)]
+        elif key[:1] == '+':
+            field = key[1:]
+            entries = list(sheet.get(field) or [])
+            for line in [value] if isinstance(value, str) else list(value):
+                at = [i for i, f in enumerate(entries)
+                      if field == 'features' and ':' in str(line) and _label(f) == _label(line)]
                 if at:
-                    features[at[0]] = line
-                elif line not in features:
-                    features.append(line)
-            sheet['features'] = features
+                    entries[at[0]] = line
+                elif line not in entries:
+                    entries.append(line)
+            sheet[field] = entries
+        elif key[:1] == '-':
+            field = key[1:]
+            entries = list(sheet.get(field) or [])
+            lines = [value] if isinstance(value, str) else list(value)
+            missing = [str(x) for x in lines if x not in entries]
+            if missing:
+                raise ValueError(f"not in {field}: {'; '.join(missing)}. It has: {'; '.join(map(str, entries))}")
+            sheet[field] = [e for e in entries if e not in lines]
         elif key == 'xp' and isinstance(value, int) and not isinstance(value, bool):
             sheet[key] = value          # a level lost: what the next one needs follows from the level
         elif isinstance(sheet.get(key), dict):
@@ -224,7 +239,8 @@ def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
             raise ValueError(f"{key} needs a number, not {value!r}")
         else:
             sheet[key] = value
-        changed.append(key.lstrip('+'))
+        if key.lstrip('+-') not in changed:
+            changed.append(key.lstrip('+-'))
     if {'hp_max', 'class', 'level', 'bab', 'attack_bonus', 'saves'} & set(patch):
         sheet.pop('level_up_pending', None)     # new features alone are not a level-up
     return changed
