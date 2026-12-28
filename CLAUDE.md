@@ -159,6 +159,7 @@ A module paces itself: what must be learned first, who bars the way, which event
 |---|---|
 | HP/XP/gold/inventory (PC) | `gm-player.sh` (`xp` gives the same share to the whole party in D&D kits; `--solo` for a personal award) |
 | Spectacle XP (clever/effective/unique/punishing non-kill beat) | `gm-player.sh award [name] --tier minor\|major\|legendary --reason "..."` (kit-aware, level-scaled; co-awards followers in DCC; **never in AD&D 2e**, where the tool refuses it) |
+| Money | `gm-player.sh gold "<hero>" -10`, other coins `+100pp`, `-3sp`; a companion: `gm-npc.sh gold`. **Coins go in the purse, never among the items.** Money held for someone else is an item ("held for the town") and then not in the purse too. What the hero finds is the hero's: the player decides who gets or sees any of it |
 | Party NPC stats | `gm-npc.sh` |
 | Companion's death / raising · a wrong event | `gm-npc.sh kill` / `revive` · `gm-npc.sh fix "<name>" "<words from it>" "<what is true>"`, never `sed` on the files |
 | Arrows, oil, rations used | `gm-player.sh inventory "<hero>" use "2 arrows"` |

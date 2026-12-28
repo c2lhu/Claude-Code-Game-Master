@@ -193,8 +193,8 @@ class PlayerManager(EntityManager):
             return None
 
         hp = char.get('hp', {})
-        gold = char.get('gold', 0)
-        summary = f"{char.get('name', name)} - {char.get('race', '?')} {char.get('class', '?')} Level {char.get('level', 1)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {gold})"
+        import purse
+        summary = f"{char.get('name', name)} - {char.get('race', '?')} {char.get('class', '?')} Level {char.get('level', 1)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {purse.line(char)})"
         summary += self._vitals_summary(char)
         status = char.get('status')
         if status in ('disabled', 'dying', 'dead'):
@@ -212,9 +212,9 @@ class PlayerManager(EntityManager):
         if not char:
             return []
         hp = char.get('hp', {})
-        gold = char.get('gold', 0)
+        import purse
         return [
-            f"{char.get('name', 'Unknown')} - {char.get('race', '?')} {char.get('class', '?')} Level {char.get('level', 1)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {gold})"
+            f"{char.get('name', 'Unknown')} - {char.get('race', '?')} {char.get('class', '?')} Level {char.get('level', 1)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {purse.line(char)})"
             + self._vitals_summary(char)
         ]
 
@@ -1015,60 +1015,34 @@ class PlayerManager(EntityManager):
             'archived': str(archived_path) if archived_path else None,
         }
 
-    def modify_gold(self, name: str, amount: Optional[int] = None) -> Dict[str, Any]:
-        """
-        Modify character gold or show current gold if no amount given
-        Returns dict with gold status info
-        """
+    def modify_gold(self, name: str, amount: Optional[float] = None, coin: str = "gp") -> Dict[str, Any]:
+        """Add or spend money, or show the purse when no amount is given."""
+        import purse
         char = self._load_character(name)
         if not char:
             print(f"[ERROR] Character '{name}' not found")
             return {'success': False}
-
         char_name = char.get('name', name)
-
-        # Get current gold, handling migration from equipment string
-        current_gold = char.get('gold', 0)
-        if not isinstance(current_gold, (int, float)):
-            current_gold = 0
-
-        # If no amount specified, just show current gold
         if amount is None:
-            print(f"{char_name}: {current_gold} gold")
-            return {
-                'success': True,
-                'name': char_name,
-                'gold': current_gold
-            }
-
-        # Apply change
-        new_gold = round(current_gold + amount, 2)
-        new_gold = int(new_gold) if new_gold == int(new_gold) else new_gold
-        if new_gold < 0:
-            print(f"[WARNING] {char_name} only has {current_gold} gold (tried to spend {abs(amount)}). Set to 0.")
-            new_gold = 0
-        char['gold'] = new_gold
-
-        # Save character
+            print(f"{char_name}: {purse.line(char)}")
+            return {'success': True, 'name': char_name, 'gold': char.get('gold', 0), 'coins': char.get('coins') or {}}
+        try:
+            purse.change(char, amount, coin)
+        except ValueError as e:
+            print(f"[ERROR] {char_name}: {e}")
+            return {'success': False}
         if not self._save_character(name, char):
             return {'success': False}
-
-        # Report change
+        unit = 'gold' if coin == 'gp' else coin
         if amount > 0:
-            print(f"GOLD_GAINED {char_name} gained {amount} gold!")
+            print(f"GOLD_GAINED {char_name} gained {amount} {unit}!")
         elif amount < 0:
-            print(f"GOLD_SPENT {char_name} spent {abs(amount)} gold!")
+            print(f"GOLD_SPENT {char_name} spent {abs(amount)} {unit}!")
         else:
             print(f"{char_name} gold unchanged.")
-
-        print(f"Gold: {new_gold}")
-
-        return {
-            'success': True,
-            'name': char_name,
-            'gold_change': amount,
-            'current_gold': new_gold
-        }
+        print(f"Purse: {purse.line(char)}")
+        return {'success': True, 'name': char_name, 'gold_change': amount,
+                'current_gold': char.get('gold', 0), 'coins': char.get('coins') or {}}
 
     @staticmethod
     def _find_item(equipment: List[str], item: str) -> Optional[int]:
@@ -1120,6 +1094,9 @@ class PlayerManager(EntityManager):
             if not self._save_character(name, char):
                 return {'success': False}
             print(f"ITEM_ADDED {char_name} gained: {item}")
+            from purse import item_note
+            if item_note(item):
+                print(item_note(item))
             return {
                 'success': True,
                 'name': char_name,
@@ -1378,7 +1355,8 @@ def main():
     # Modify gold
     gold_parser = subparsers.add_parser('gold', help='Modify or show character gold')
     gold_parser.add_argument('name', help='Character name')
-    gold_parser.add_argument('amount', nargs='?', help='Gold change (+50 to gain, -10 to spend). Omit to show current.')
+    gold_parser.add_argument('amount', nargs='*', help='+50 to gain, -10 to spend, +100pp or -3 sp for other coins. '
+                             'Omit to show the purse.')
 
     # Manage inventory
     inv_parser = subparsers.add_parser('inventory', help='Manage character inventory')
@@ -1598,20 +1576,13 @@ def main():
         print("[SUCCESS] Updated visual_appearance for the active character")
 
     elif args.action == 'gold':
-        # Parse amount if provided
-        amount = None
-        if args.amount:
-            amount_str = args.amount
-            try:
-                amount = round(float(amount_str), 2)        # 0.05 is five coppers
-                if amount != amount or abs(amount) == float('inf'):
-                    raise ValueError
-                amount = int(amount) if amount == int(amount) else amount
-            except ValueError:
-                print(f"[ERROR] Invalid gold amount: {args.amount}")
-                sys.exit(1)
-
-        result = manager.modify_gold(args.name, amount)
+        from purse import parse_amount
+        try:
+            amount, coin = parse_amount(' '.join(args.amount)) if args.amount else (None, "gp")
+        except ValueError as e:
+            print(f"[ERROR] {e}")
+            sys.exit(1)
+        result = manager.modify_gold(args.name, amount, coin)
         if not result.get('success'):
             sys.exit(1)
 

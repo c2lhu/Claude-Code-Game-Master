@@ -796,6 +796,24 @@ class NPCManager(EntityManager):
             return True
         return False
 
+    def modify_npc_gold(self, name: str, text: str = "") -> bool:
+        """A companion's purse: show it, or add and spend ('+50', '-3 sp')."""
+        import purse
+        npcs, name = self._load_party_member(name)
+        if npcs is None:
+            return False
+        sheet = npcs[name].setdefault('character_sheet', {})
+        try:
+            if text:
+                purse.change(sheet, *purse.parse_amount(text))
+        except ValueError as e:
+            print(f"[ERROR] {name}: {e}")
+            return False
+        if text and not self._save_entities(self.npcs_file, npcs):
+            return False
+        print(f"{name}: {purse.line(sheet)}")
+        return True
+
     def update_npc_equipment(self, name: str, action: str, item: str) -> bool:
         """
         Add or remove equipment from a party member NPC.
@@ -827,6 +845,9 @@ class NPCManager(EntityManager):
 
         if self._save_entities(self.npcs_file, npcs):
             print(f"[SUCCESS] {name} {action_word}: {item}")
+            from purse import item_note
+            if action == 'add' and item_note(item):
+                print(item_note(item))
             return True
         return False
 
@@ -1159,6 +1180,10 @@ def main():
     xp_parser.add_argument('name', help='NPC name')
     xp_parser.add_argument('amount', help='XP change (+100)')
 
+    gold_parser = subparsers.add_parser('gold', help="Party member's purse")
+    gold_parser.add_argument('name', help='NPC name')
+    gold_parser.add_argument('amount', nargs='*', help='+50, -10, +100pp, -3 sp; omit to show the purse')
+
     sheet_parser = subparsers.add_parser('sheet', help='Change several sheet fields at once (level-up)')
     sheet_parser.add_argument('name', help='NPC name')
     sheet_parser.add_argument('patch', help='JSON object')
@@ -1371,6 +1396,10 @@ def main():
             print(f"[ERROR] Not valid JSON: {e}")
             sys.exit(1)
         if not manager.patch_npc_sheet(args.name, fields):
+            sys.exit(1)
+
+    elif args.action == 'gold':
+        if not manager.modify_npc_gold(args.name, ' '.join(args.amount)):
             sys.exit(1)
 
     elif args.action == 'xp':

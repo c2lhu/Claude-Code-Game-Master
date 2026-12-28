@@ -154,13 +154,14 @@ case "$ACTION" in
             echo "Usage: gm-player.sh gold <character_name> [+/-amount]"
             echo "Example: gm-player.sh gold theron +50  (gain 50 gold)"
             echo "Example: gm-player.sh gold theron -10  (spend 10 gold)"
-            echo "Example: gm-player.sh gold theron      (show current gold)"
+            echo "Example: gm-player.sh gold theron +100pp   (other coins: pp, ep, sp, cp)"
+            echo "Example: gm-player.sh gold theron      (show the purse)"
             exit 1
         fi
         if [ -z "$2" ]; then
             $PYTHON_CMD "$LIB_DIR/player_manager.py" gold "$1"
         else
-            $PYTHON_CMD "$LIB_DIR/player_manager.py" gold "$1" "$2"
+            $PYTHON_CMD "$LIB_DIR/player_manager.py" gold "$@"
         fi
         ;;
 

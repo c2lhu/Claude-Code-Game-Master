@@ -87,7 +87,9 @@ IFS=$'\x1f' read -r NAME RACE CLASS LEVEL AC TOUCH FLAT THAC0 GP HP_CUR HP_MAX X
           (.level // (at("progression") | at("level")) // 1),
           (.ac // (at("vitals") | at("ac")) // "?"),
           (.ac_touch // ""), (.ac_flat_footed // ""), (.thac0 // ""),
-          (.gold // (at("inventory") | at("gold")) // 0),
+          (((.gold // (at("inventory") | at("gold")) // 0) | tostring) + "gp"
+            + ((.coins | if type == "object" then . else {} end) as $c
+               | [ ("pp", "ep", "sp", "cp") | select(($c[.] // 0) != 0) | " \($c[.])\(.)" ] | join(""))),
           (($hp | at("current")) // ($hp | num) // 0),
           (($hp | at("max")) // ($hp | num) // 0),
           (($xp | at("current")) // ($xp | num) // 0),
@@ -310,7 +312,7 @@ fact() {
 # Build each line as a string, then emit. Clearer than one packed printf.
 
 L1="${TEAL}⚔ ${BOLD}${NAME}${RESET}  ${DIM}Lv${LEVEL} ${RACE} ${CLASS}${RESET}  ${SEP}  ${AMBER}${LOC}${RESET}"
-L2="  HP ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} ${DIM}AC${RESET} ${ACX} ${SEPV} ${GOLD}${GP}gp${RESET} ${SEPV} ${DIM}XP${RESET} ${XPX} ${SEPV} ${STATEC}${STATE}${RESET}"
+L2="  HP ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} ${DIM}AC${RESET} ${ACX} ${SEPV} ${GOLD}${GP}${RESET} ${SEPV} ${DIM}XP${RESET} ${XPX} ${SEPV} ${STATEC}${STATE}${RESET}"
 
 # Top rule — frames the HUD off from the conversation above.
 divider "$RULEC" "$ORNC"

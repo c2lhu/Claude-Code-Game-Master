@@ -112,6 +112,7 @@ def hero_state(sheet: Dict[str, Any], low_ac: bool = False) -> Dict[str, Any]:
         "stances": [{"name": n, "active": n.lower() in active} for n in _labelled(features, "stances?")],
         "slots": _slots(sheet, features), "feats": feats,
         "effects": _effects(conditions), "equipment": equipment, "gold": sheet.get("gold") or 0, "xp": xp,
+        "coins": [[c, n] for c, n in _dict(sheet.get("coins")).items() if n],
     }
 
 

@@ -466,6 +466,7 @@ See [the player character sheet](modules/player-character.md).
   "traits": "string",
   "notes": [],
   "gold": 0,
+  "coins": {"pp": 0, "ep": 0, "sp": 0, "cp": 0},
   "xp": {"current": 0, "next_level": 300},
 
   "conditions": [],

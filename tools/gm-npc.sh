@@ -37,6 +37,7 @@ if [ "$#" -lt 1 ]; then
     echo "=== Party Member Stats (requires promote first) ==="
     echo "  hp <name> <+/-amount>                   Damage/heal party member"
     echo "  xp <name> <+amount>                     Award XP to party member"
+    echo "  gold <name> [+/-amount[pp|sp|cp]]       Party member's purse (no amount: show it)"
     echo "  set <name> <field> <value>              Set stat (ac, level, class, race, attack, damage, hp_max)"
     echo "  sheet <name> '<json>'                   Write several sheet fields at once (level-up)"
     echo "  equip <name> <item>                     Add equipment"
@@ -194,6 +195,10 @@ case "$ACTION" in
             exit 1
         fi
         $PYTHON_CMD "$LIB_DIR/npc_manager.py" hp "$NAME" "$1"
+        ;;
+
+    gold)
+        $PYTHON_CMD "$LIB_DIR/npc_manager.py" gold "$NAME" "$@"
         ;;
 
     xp)

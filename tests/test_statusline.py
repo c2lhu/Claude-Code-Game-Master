@@ -196,3 +196,12 @@ def test_one_kind_of_bonus_counts_once_in_the_bar(tmp_path):
     out = _hud(tmp_path, {**HERO, "hp": 9, "conditions": ["Shield of Faith (+2 deflection AC)", "Ward (+3 deflection AC)",
                           "Circle vs Evil (+4 deflection AC)", "Haste (+1 AC)"]})
     assert "AC 21 → 25, 26 vs Evil" in out
+
+
+def test_every_coin_is_on_the_bar(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 5, "xp": 0, "gold": 424, "coins": {"cp": 17, "pp": 100, "sp": 21}})
+    assert "424gp 100pp 21sp 17cp" in out
+
+
+def test_odd_coins_do_not_blank_the_bar(tmp_path):
+    assert " 5gp " in _hud(tmp_path, {**HERO, "hp": 5, "xp": 0, "coins": "odd"})

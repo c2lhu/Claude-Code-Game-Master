@@ -187,3 +187,12 @@ what the GM makes up (CLAUDE.md, both edition skills, the 2e `xp_awards` house r
 fought take their share, and in 2e there is no cap on levels per award. The player's rulings
 from the first 2e campaign became the edition's standing `house_rules` (XP shares, individual
 awards, reverie, brief check rolls); a campaign still overrides any of them by key.
+
+## 2026-12-28 — the purse
+
+The sheet knew gold only, so platinum and silver were written among the items and a pledge of
+100 gp was counted both in the purse and as an item; 76 gp that were not there got spent.
+`lib/purse.py`: gold stays in `gold`, other coins in `coins` ({"pp": 100, "sp": 21}); the
+status bar, the panel and scene context show them all; `gm-npc.sh gold` is the same for a
+companion. Spending more than there is is refused (it used to set the purse to 0 and go on),
+and money added as an item prints a note.
