@@ -54,6 +54,19 @@ nested sheet on the NPC record, not the flat top-level shape the PC uses
 flag flips. Party membership is also what makes an NPC count as *present* everywhere,
 regardless of location tags (`lib/consequence_manager.py:263`).
 
+## Companions stay in the GM's sight
+
+What a companion can do was once visible only in `npcs.json`, so the cleric never turned
+undead. Three places now show it:
+
+- the scene context prints a `Can:` line per party member (`character_schema.can_do`: powers,
+  spells, weapons, skills, without passive lines) and lists the members with no `goal`;
+- `gm-combat.sh status` repeats it under each companion in the order;
+- the first line of every tracker printout names living party members who were never added.
+
+The tracker finds a sheet by first name without titles (`first_name`), so "Cedric" is
+"Sir Cedric Ashby". How they are played is prose: "Companions" in `CLAUDE.md`.
+
 ## Proxy stats are difficulty tiers, not statblocks
 
 Extracted NPCs arrive with null `ac`/`hp`/`cr`, so `npc_stats.enrich` assigns one of three

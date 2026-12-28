@@ -32,7 +32,7 @@ description: AD&D 2nd Edition rules for play — THAC0 and descending AC, five s
 In one Bash call: each enemy's numbers from the module's own block (or `gm-rules.sh`), then the tracker, heroes included: `gm-combat.sh add-enemy "Gnoll" 16 --ac 5 --count 3 --stats "THAC0 17, weapon +1 and bite 1d6, morale 11; saves as fighter 4"`, `gm-combat.sh add-enemy "<hero>" 30 --ac 2 --side party`. Then use what the tracker prints and don't look the numbers up again. Every attack goes through `gm-adnd2e.sh attack`, never `dice.py`. A hero's hit points are kept on the sheet, not in the tracker. Write an effect's numbers into its text and the app applies them: `gm-condition.sh add "<hero>" "Protection from Evil vs Evil (+2 AC, +2 saves)"`; a plus is always better protection, though AC goes down. `leave` for those who flee, `turn "<hero>"` to go straight to the hero, `next-round` when everyone acted.
 
 ## A round (one minute; a turn is ten rounds)
-1. **Declare** first, both sides: spells above all. Decide the monsters' actions before the player speaks.
+1. **Declare** first, both sides: spells above all, and **every companion by name** (see Companions in CLAUDE.md). Decide the monsters' actions before the player speaks.
 2. **Initiative**, new every round: 1d10 + modifier, **lowest acts first**, ties at the same time. Weapon speed (− its magic bonus), casting time, size, item and situation: the list is in `table-rules.md`.
    Tracked fight: `gm-combat.sh initiative "Thora=9" "Trolls=11"`.
 3. **Act** in that order. A creature makes all its attacks of the round together. "3/2" is one attack, then two.
@@ -60,7 +60,7 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`.
 - Casting needs a free voice and both hands, no movement, and gives up the Dexterity bonus to AC. No attack roll and no caster-set DC: the target rolls its own save.
 - **Magic resistance** comes first: `pct`; success and the spell does nothing to that creature. Then the save.
 - Spells are dangerous to their users: *fireball* fills its volume, *lightning bolt* rebounds, *haste* ages. Read the entry.
-- Priests turn undead: 1d20 against the table, `gm-rules.sh "Turning Undead (PHB)"`.
+- **Turn undead:** `turn --level 1 zombie ghoul` (`--paladin` from 3rd level) reads the table for you; never judge the number yourself. A priest's action for the round, one try per encounter, 2d6 creatures, not spoiled by a hit. Undead in sight and a priest on their feet: it is the first thing they think of.
 
 ## Experience
 **A level takes about 3 to 6 sessions** at this table. So all sources together should bring a hero a sixth to a third of a level per session (200 to 400 XP for a 1st-level thief). That is the measure to check yourself against; the commands print what share of a level a personal award is.

@@ -145,6 +145,34 @@ def _label(line: str) -> str:
     return head.split('(')[0].strip().lower()
 
 
+_TITLES = {"sir", "dame", "lord", "lady", "brother", "sister", "father", "mother", "captain", "master", "the"}
+
+
+def first_name(name: str) -> str:
+    """'Sir Cedric Ashby' -> 'cedric', so that a fight can call him Cedric."""
+    words = str(name).lower().split()
+    return next((w for w in words if w not in _TITLES), words[0] if words else "")
+
+
+# Lines of a sheet that say what someone is, not what they can do.
+_NOT_A_CHOICE = ("alignment", "infravision", "darkvision", "fort ", "immune", "spellbook", "feat", "speed")
+
+
+def can_do(sheet: Dict[str, Any], limit: int = 0) -> str:
+    """One line of what a companion can do: powers and spells, weapons, skills. Whoever
+    plays them forgets what is not in front of them."""
+    parts = [str(f) for f in sheet.get('features') or []
+             if not str(f).lower().startswith(_NOT_A_CHOICE) and 'already counted' not in str(f)]
+    parts += [str(e) for e in sheet.get('equipment') or []
+              if any(d in str(e) for d in ('1d', '2d', '3d')) or str(e).lower().startswith(('wand', 'scroll', 'potion'))]
+    for field in ('thief_skills', 'nonweapon_proficiencies'):
+        skills = sheet.get(field)
+        if isinstance(skills, dict) and skills:
+            parts.append(', '.join(f"{k} {v}" for k, v in skills.items()))
+    line = '; '.join(dict.fromkeys(parts))
+    return line if not limit or len(line) <= limit else line[:limit].rsplit(' ', 1)[0] + ' …'
+
+
 def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
     """Write several fields of a flat sheet at once (a level-up). Returns what changed.
 

@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from character_schema import can_do, first_name
 from entity_manager import EntityManager
 from game_core import apply_harm, heal, hp_state, live_ac, add_condition, remove_condition
 from world_kit import WorldKit
@@ -195,7 +196,7 @@ class CombatManager(EntityManager):
         if pc.get('name'):
             out[pc['name'].lower()] = pc
         for name, npc in (self.json_ops.load_json("npcs.json") or {}).items():
-            if isinstance(npc, dict) and npc.get('is_party_member'):
+            if isinstance(npc, dict) and npc.get('is_party_member') and npc.get('status') != 'dead':
                 out[name.lower()] = npc.get('character_sheet') or {}
         return out
 
@@ -205,7 +206,7 @@ class CombatManager(EntityManager):
         if c.get('side') != 'party':
             return {}
         name = c['name'].lower()
-        return sheets.get(name) or next((s for n, s in sheets.items() if n.split()[0] == name.split()[0]), {})
+        return sheets.get(name) or next((s for n, s in sheets.items() if first_name(n) == first_name(name)), {})
 
     def _with_sheet_hp(self, c, sheets) -> Dict[str, Any]:
         """A hero's hit points live on the sheet; the tracker's copy would go stale."""
@@ -267,6 +268,11 @@ class CombatManager(EntityManager):
         lines = [f"⚔ COMBAT — Round {data.get('round', 1)}"
                  + (" (lowest initiative first; re-roll each round)" if self._low_first() else "")]
         shown, fallen, gone, sheets = set(), [], [], self._sheets()
+        # On the first line, where it is seen: a companion left out of the order never acts.
+        out = [n.title() for n in sheets if not any(
+            c.get('side') == 'party' and first_name(c['name']) == first_name(n) for c in data['combatants'])]
+        if out:
+            lines[0] += f" · NOT IN THIS FIGHT: {', '.join(out)}"
         for i, c in enumerate(data['combatants']):
             c = self._with_sheet_hp(c, sheets)
             if self._left(c):
@@ -284,6 +290,9 @@ class CombatManager(EntityManager):
                     'dying': ' [dying]' if floor < 0 else ' 💀'}[hp_state(c.get('hp_current', 1), lethality)]
             cond = f" [{', '.join(c['conditions'])}]" if c.get('conditions') else ""
             lines.append(f"{marker} {c['name']}: {c['hp_current']}/{c['hp_max']} HP, AC {self._ac(c, sheets)}{cond}{down}")
+            able = can_do(self._sheet(c, sheets), 300) if full else ""
+            if able:
+                lines.append(f"    can: {able}")
             stats = c.get('stats')
             if stats and (i == data.get('turn_index', 0) or (full and stats not in shown)):
                 shown.add(stats)

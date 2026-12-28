@@ -115,6 +115,9 @@ def test_sheet_gaps():
         "weapon proficiencies", "nonweapon proficiencies", "thief skills"]
     assert adnd2e.sheet_gaps({"class": "Fighter/Thief", "features": ["Thief skills: Hide 40"]}, False) == []
     assert adnd2e.sheet_gaps({"class": "Astronaut"}) == []
+    assert adnd2e.sheet_gaps({"class": "Cleric"}, False) == ["turn undead (a line in features)"]
+    assert adnd2e.sheet_gaps({"class": "Cleric", "features": ["Turn undead"]}, False) == []
+    assert adnd2e.sheet_gaps({"class": "Paladin", "level": 1}, False) == []
 
 
 # --- kit wiring ---------------------------------------------------------------
@@ -314,3 +317,20 @@ def test_attack_on_a_tracked_target_never_prints_its_ac(world2e, monkeypatch, ca
     monkeypatch.setattr(sys, "argv", ["adnd2e.py", "attack", "--thac0", "19", "--vs", "Nobody", "--dmg", "1d6"])
     with pytest.raises(SystemExit):
         adnd2e.main()
+
+
+@pytest.mark.parametrize("level,kind,die,expected", [
+    (1, "skeleton", 10, "turned"), (1, "zombie", 12, "unmoved"), (1, "zombie", 13, "turned"),
+    (1, "ghoul", 15, "unmoved"), (1, "wight", 20, "turned"), (1, "ghast", 20, "unmoved"),
+    (4, "skeleton", 1, "turned"), (6, "skeleton", 1, "destroyed"), (7, "vampire", 19, "turned"),
+    (11, "mummy", 4, "turned"), (12, "mummy", 1, "turned"), (14, "special", 13, "turned"), (14, "lich", 9, "unmoved")])
+def test_turning_table(level, kind, die, expected):
+    assert adnd2e.turn_undead(level, [kind], rng=_Dice(die, 3, 4))["results"][kind] == expected
+
+
+def test_turning_reads_one_roll_for_all_and_paladins_wait():
+    r = adnd2e.turn_undead(7, ["skeleton", "wight", "spectre"], rng=_Dice(12, 2, 3))     # the PHB's own example
+    assert r["results"] == {"skeleton": "destroyed", "wight": "turned", "spectre": "unmoved"} and r["affected"] == 5
+    assert adnd2e.turn_undead(3, ["zombie"], True, _Dice(13, 1, 1))["results"]["zombie"] == "turned"
+    with pytest.raises(ValueError):
+        adnd2e.turn_undead(2, ["zombie"], True)

@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager, npcs_present
-from character_schema import to_flat
+from character_schema import can_do, to_flat
 from schemas import PLOT_TYPE_SORT
 from world_kit import WorldKit
 
@@ -924,6 +924,9 @@ class SessionManager(EntityManager):
                 lines.append(f"{npc_name} (Lvl {level} {race} {cls}) HP: {hp['current']}/{hp['max']} AC: {ac}{cond_str}")
                 if desc:
                     lines.append(f"  {desc}")
+                able = can_do(sheet, 0 if full else 420)
+                if able:
+                    lines.append(f"  Can: {able}")
 
                 recent = self._recent_events(npc_data, full=full)
                 if recent:
@@ -938,6 +941,12 @@ class SessionManager(EntityManager):
         else:
             lines.append("(none)")
             lines.append("")
+
+        blank = [n for n, d in party.items() if not d.get('goal')]
+        if blank:
+            lines.append("--- COMPANIONS WITH NO GOAL OF THEIR OWN (give each one now: "
+                         "gm-npc.sh set-inner) ---")
+            lines += [', '.join(blank), ""]
 
         # A hero saved with an empty part of the sheet plays on without it, and nobody notices.
         if kit is not None and kit.kit() == "adnd2e":

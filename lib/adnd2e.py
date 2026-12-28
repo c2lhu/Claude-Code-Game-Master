@@ -467,6 +467,31 @@ def thief_skills(dex: int, race: str = "human", armor: str = "leather",
             if base or cls != "bard"}
 
 
+# Table 61, hardest last. One row down is one step harder; a priest's level moves the other way.
+UNDEAD = ["skeleton", "zombie", "ghoul", "shadow", "wight", "ghast", "wraith", "mummy", "spectre",
+          "vampire", "ghost", "lich", "special"]
+_TURN = [20, 19, 16, 13, 10, 7, 4, "T", "T", "D", "D"]     # past the end: D and 2d4 more
+
+
+def turn_undead(level: int, kinds: List[str], paladin: bool = False, rng: Any = random) -> Dict[str, Any]:
+    """One roll, read for each kind of undead present. A paladin turns as two levels lower."""
+    level -= 2 if paladin else 0
+    if level < 1:
+        raise ValueError("a paladin turns undead from 3rd level")
+    column = min(level, 10) - 1 if level < 12 else 10 if level < 14 else 11
+    out: Dict[str, Any] = {"die": rng.randint(1, 20), "results": {}}
+    for kind in kinds:
+        if kind.lower() not in UNDEAD:
+            raise ValueError(f"undead: {', '.join(UNDEAD)} (or by Hit Dice, see Table 61)")
+        step = column + 4 - UNDEAD.index(kind.lower())
+        need = "-" if step < 0 else _TURN[step] if step < len(_TURN) else "D*"
+        ok = need != "-" and (isinstance(need, str) or out["die"] >= need)
+        out["results"][kind] = "destroyed" if ok and str(need)[0] == "D" else "turned" if ok else "unmoved"
+    if any(r != "unmoved" for r in out["results"].values()):
+        out["affected"] = rng.randint(1, 6) + rng.randint(1, 6)
+    return out
+
+
 def sheet_gaps(sheet: Dict[str, Any], proficiencies: bool = True) -> List[str]:
     """What a finished 2e sheet still lacks. `proficiencies` is off for a table that plays
     without that optional rule."""
@@ -480,6 +505,9 @@ def sheet_gaps(sheet: Dict[str, Any], proficiencies: bool = True) -> List[str]:
                  if not sheet.get(field)]
     if classes & {"thief", "bard"} and not sheet.get("thief_skills") and "thief skills" not in text:
         gaps.append("thief skills")
+    levels = int(sheet.get("level") or 1)
+    if ("cleric" in classes or "paladin" in classes and levels >= 3) and "turn undead" not in text:
+        gaps.append("turn undead (a line in features)")
     return gaps
 
 
@@ -552,6 +580,8 @@ def main():
     p = sub.add_parser("into-melee"); p.add_argument("who", nargs="+", help='"Name:M"')
     p = sub.add_parser("called"); p.add_argument("--max-hp", type=int, required=True)
     p.add_argument("--dmg", type=int, required=True); p.add_argument("--at", choices=list(_PARTS), required=True)
+    p = sub.add_parser("turn"); p.add_argument("--level", type=int, required=True)
+    p.add_argument("--paladin", action="store_true"); p.add_argument("kinds", nargs="+", help="zombie ghoul ...")
     p = sub.add_parser("monster"); p.add_argument("hd", help="hit dice, for a creature with no THAC0 given")
 
     json_mode = wants_json()
@@ -621,6 +651,10 @@ def main():
         elif args.action == "hp":
             out = roll_hp(args.cls, args.con, int(_house_rules().get("hp_reroll_percent") or 0))
             lines = [f"🎲 d{out['die']}: {', again: '.join(map(str, out['rolls']))} {out['bonus']:+d} = {out['hp']} HP"]
+        elif args.action == "turn":
+            out = turn_undead(args.level, args.kinds, args.paladin)
+            lines = [f"🎲 Turn undead: {out['die']}: " + ", ".join(f"{k} {r}" for k, r in out["results"].items())
+                     + (f"; {out['affected']} of them, weakest first" if "affected" in out else "")]
         elif args.action == "brawl":
             out = brawl(args.kind, args.thac0, args.ac, args.hit, args.dmg)
             text = "✗"
