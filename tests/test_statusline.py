@@ -176,3 +176,16 @@ def test_effects_and_level_up_of_the_hero(tmp_path):
         "Shield of Faith (+2 deflection to AC)", "Haste (+1 Reflex saves)", "Remove Fear (+4 on saves vs fear)"],
         "spells": {"slots": {"cleric 2": {"max": 3, "left": 1}}}})
     assert "AC 21 → 23" in out and "(+4 vs fear)" in out and "level up!" in out and "Slots cleric 2nd 1/3" in out
+
+
+def test_a_battered_party_fits_the_screen(tmp_path):
+    who = lambda hp, *c: {"is_party_member": True, "character_sheet": {"hp": {"current": hp, "max": 10}, "conditions": list(c)}}
+    down = "Unconscious at Death's Door (bound, stable; a cure brings 1 HP)"
+    out = _hud(tmp_path, FULL, npcs={"Brunna": who(4), "Garrick": who(9), "Aldous": who(1, "Helpless until a full day's rest (awake)"),
+                                     "Ilarion": who(0, down), "Sir Cedric": who(-2, "Dying at Death's Door (loses 1 HP a round)"),
+                                     "Wilhelmina": who(8, "Blessed by the goddess of the harvest moon")})
+    lines = out.split("\n")
+    at = next(i for i, line in enumerate(lines) if "Party" in line)
+    assert "Aldous 1/10 (helpless)  Ilarion 0/10 (down)" in lines[at]
+    assert "Cedric -2/10 (dying)" in lines[at + 1] and "Blessed by the goddess …)" in lines[at + 1]
+    assert all(len(line) <= 80 for line in lines[at:at + 2])

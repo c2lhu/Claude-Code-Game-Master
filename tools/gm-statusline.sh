@@ -235,18 +235,28 @@ hp_color() {  # current max
     else printf '%s' "$GREEN"; fi
 }
 
-PARTY=""
+PARTY="" PARTY_LEN=0
 if [ -f "$CAMP/npcs.json" ]; then
     while IFS="$US" read -r WHO CUR MAX WITH; do
         [ -z "$WHO" ] && continue
-        PARTY="${PARTY:+$PARTY  }${WHO} $(hp_color "$CUR" "$MAX")${CUR}/${MAX}${RESET}${WITH:+ ${DIM}(${WITH})${RESET}}"
+        # Break between people, never inside one: an overlong line is cut off on screen.
+        PLAIN="$WHO $CUR/$MAX${WITH:+ ($WITH)}"
+        if [ -n "$PARTY" ] && [ $(( PARTY_LEN + 2 + ${#PLAIN} )) -gt $(( COLS - 8 )) ]; then
+            PARTY="$PARTY"$'\n        ' ; PARTY_LEN=0
+        elif [ -n "$PARTY" ]; then
+            PARTY="$PARTY  " ; PARTY_LEN=$(( PARTY_LEN + 2 ))
+        fi
+        PARTY_LEN=$(( PARTY_LEN + ${#PLAIN} ))
+        PARTY="${PARTY}${WHO} $(hp_color "$CUR" "$MAX")${CUR}/${MAX}${RESET}${WITH:+ ${DIM}(${WITH})${RESET}}"
     done < <(jq -r '
         to_entries[] | select((.value | type) == "object" and .value.is_party_member == true)
         | (.value.character_sheet // {}) as $s
         | [ (.key | sub("^(sir|dame|lord|lady|brother|sister|father|mother|captain|master|the) +(?=.)"; ""; "i") | split(" ")[0]), ($s.hp.current? // "?"), ($s.hp.max? // "?"),
             # "Aid (+5 max HP, 8 hours)" -> "Aid"
             ((if $s.level_up_pending then ["level up!"] else [] end)
-             + (($s.conditions // []) | map(tostring | sub("\\s*\\(.*$"; ""))) | join(", ")) ]
+             + (($s.conditions // []) | map(tostring | sub("\\s*\\(.*$"; "")
+                 | if test("^unconscious"; "i") then "down" elif test("^dying"; "i") then "dying"
+                   elif test("^helpless"; "i") then "helpless" elif length > 24 then .[0:23] + "…" else . end)) | join(", ")) ]
         | map(tostring) | join("\u001f")' "$CAMP/npcs.json" 2>/dev/null)
 fi
 
