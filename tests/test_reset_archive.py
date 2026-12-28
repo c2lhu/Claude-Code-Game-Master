@@ -43,6 +43,7 @@ FIXTURE_FILES = {
         ' "combatants": [{"name": "Bandit", "hp_current": 4, "hp_max": 11,'
         ' "ac": 12, "conditions": [], "initiative": 14, "side": "enemy"}]}\n',
     "threat-clocks.json": '{"Doom": {"filled": 2, "segments": 6}}\n',
+    "book-gates.json": '{"chapter": {"lines": [1, 9]}, "held": {}}\n',
     "world-tick-log.json": '{"ticks": []}\n',
     "loremaster-cache.json": '{"The Pit": {"brief": "dark"}}\n',
     # Source, world and kit — reset must leave these alone.
@@ -62,7 +63,7 @@ FIXTURE_FILES = {
 # and the KIT, clears the STORY".
 CLEARED_FILES = [
     "character.json", "plots.json", "items.json", "campaign-memory.json",
-    "combat_state.json", "threat-clocks.json", "world-tick-log.json",
+    "combat_state.json", "threat-clocks.json", "book-gates.json", "world-tick-log.json",
     "loremaster-cache.json",
 ]
 CLEARED_DIRS = ["saves", "fallen", "characters"]

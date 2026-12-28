@@ -231,6 +231,16 @@ bash tools/gm-clock.sh add "<the antagonist's aim>" 4 --on time \
   --consequence "<what happens in the world when it fills>"
 ```
 
+If the book starts its climax with an event and not a date, use `--on event` and count the
+book's own steps: a clock on hours would bring the last act before its cause.
+
+**Keep the book's own gates.** For a module, once per chapter:
+
+```bash
+bash tools/gm-gates.sh chapter <from>-<to> --levels <as the book says> [--total <levels in all>]
+bash tools/gm-gates.sh hold <lines> <lines>     # the passages that really hold something back
+```
+
 One clock, grounded in the book's plot — not a gazetteer of doom. It rides into
 every scene as a THREAT CLOCK and ticks on `gm-time.sh`.
 

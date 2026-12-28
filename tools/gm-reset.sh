@@ -47,6 +47,7 @@ STORY_FILES=(
     campaign-memory.json
     combat_state.json
     threat-clocks.json
+    book-gates.json
     world-tick-log.json
     loremaster-cache.json
 )

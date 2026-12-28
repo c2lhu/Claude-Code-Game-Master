@@ -53,7 +53,7 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`.
 - **Heroes: Death's Door** (DMG option, this kit's default). At 0 unconscious; then −1 a round until someone spends a round binding the wounds; **dead at −10**. A cure spell brings them to 1 HP and no more; they are helpless until a full day's rest, their memorized spells gone. *Heal* restores them fully, except the spells.
 - `"lethality": "gritty"` in ruleset.json is the strict book: dead at 0.
 - 50+ damage from one attack: System Shock or die: `pct "System Shock:<the % that build prints for the Constitution>"`; a monster without Constitution saves vs death.
-- Poison often kills outright on a failed save; level drain is permanent. **Telegraph both** before they can land.
+- Poison often kills outright on a failed save; level drain is permanent. **The story shows both** before they can land: a black swollen wound, a young man with an old man's hands.
 - Rest heals 1 HP a day (3 with full bed rest). Healing magic is precious.
 - Raising the dead needs a resurrection survival roll and costs a point of Constitution. Elves can't be raised, only resurrected.
 

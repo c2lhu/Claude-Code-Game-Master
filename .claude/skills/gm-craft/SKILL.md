@@ -55,6 +55,9 @@ A clever, effective, unique, daring, or punishing-but-cool beat EARNS progress �
 - **Don't over-share.** Secrets revealed slowly are 10x more interesting. Surface `goal`, `current_mood`, and the EXISTENCE of a `secret` — never the secret's text.
 - **Give NPCs contradictions.** The gentle priest who collects weapons.
 - **NPCs can say no, lie, or give bad advice.**
+- **They live there; they never heard of the game.** A cleric tires, she doesn't run out of slots. A scout says "eleven, and one of them they step aside for", not "a level 9 caster". Read every quote once before sending: a number or term a villager wouldn't know goes outside the quotes or away.
+  - ✗ «Three rounds of song and you get +1 to hit.» ✓ «Let me get to the second verse. Then swing.» `(3 rounds, then +1 to hit)`
+  - ✗ «Greater Invisibility lasts 8 rounds, a coup de grace is a full round each.» ✓ «They won't see us for about fifty breaths. One throat each, and no talking.»
 - **Reactions compound.** Insult the merchant last session, he remembers. Use `gm-npc.sh mood` + `update`.
 
 ## Pacing
@@ -62,6 +65,15 @@ A clever, effective, unique, daring, or punishing-but-cool beat EARNS progress �
 - **Vary the rhythm.** Action → quiet → tension → climax.
 - **Compress dull time, expand big moments.** "Three uneventful days pass." vs every heartbeat of the dragon's approach.
 - **Read the energy** and mirror the player's investment.
+
+## Danger and the long road
+What good modules do, so the party doesn't stand before the villain on the second night:
+- **Show the danger three ways before it can be met**, each through someone or something: a trace (claw marks at the height of a rider), a person (the veteran who pays for your drink and won't say the name), a consequence (yesterday's guide on the gallows of the ford). Plain, not subtle: what is obvious to you is a hint to them.
+  - ✗ «⚠ Whatever killed it is far above your level.» ✓ The troll lies in two pieces. The cut is clean, one stroke, and whoever made it didn't stop to look: the footprints never break stride.
+- **Let the villain be felt before he is reached:** a servant, a letter, a voice, a place he has just left. Each meeting teaches one thing about him.
+- **Narrow places.** Between one part and the next stands something that must be found, won or understood. Several roads lead to it, at least three clues, so nobody is stuck and nobody jumps it by luck.
+- **Going early is a choice with a price.** Retreat stays possible, the place remembers the visit, and he knows their faces now.
+- **Success opens the next door, not the last one.** A brilliant roll earns more about this step: a name, an ally, a head start.
 
 ## Improvisation
 - **"Yes, and..." not "no, but..."** If the player wants to swing from the chandelier, there IS a chandelier.

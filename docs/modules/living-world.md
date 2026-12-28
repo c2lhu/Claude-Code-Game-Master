@@ -13,6 +13,8 @@ sources:
   - { resource: /tools/gm-time.sh }
   - { resource: /tools/gm-session.sh }
   - { resource: /tools/gm-clock.sh }
+  - { resource: /lib/book_gates.py }
+  - { resource: /tools/gm-gates.sh }
   - { resource: /tools/gm-plot.sh }
   - { resource: /.claude/agents/plot-weaver.md }
 generated: { by: claude-opus-4-8[1m], at: 2026-08-16T00:00:00Z }
@@ -36,6 +38,20 @@ actually elapsed, a same-day hop still costs one segment, and a full clock annou
 itself (`⚠ FULL — a dramatic beat is due`) in the tick output and the session brief.
 Clocks that must not move on the calendar are declared `advance_on: "event"` and only
 ever move by hand.
+
+## Book gates — what the module holds back (since 2026-12-28)
+
+`lib/book_gates.py` (`gm-gates.sh`) finds by their wording the sentences where a module holds
+something back ("do not allow the PCs to discover this passage yet", "if the PCs insist"),
+inside the chapter in play. The GM holds the ones that matter; `book-gates.json` stores only
+line numbers, and `gm-session.sh context` shows the book's own text until the gate opens.
+`gm-session.sh move` prints an unhandled passage that names the place just entered. Commands
+carry line numbers and letters because the player can see them. A new chapter drops the old
+chapter's gates. Nothing is ever blocked: it informs the GM.
+
+The scan knows wording, not meaning: it misses a trigger told as plain narration ("with the
+death of the brother, he decides…"), which is why the GM still reads the chapter's events. Modules built as a chain of scenes
+yield few passages or none; there the order of the scenes is the gate.
 
 ## A clock that fills fires (since 2026-08-14)
 

@@ -167,3 +167,16 @@ Same day, on top of the fix pass. All landed with tests and same-commit doc upda
    deps are installed (content-hash gated re-embeds; keyword fallback verified separately).
 
 Suite green on both dependency profiles (`--extra dev`, `--extra dev --extra rag`).
+
+## 2026-12-28 — the road to the villain
+
+Play threads showed parties led to a module's last act at the first levels. Three causes, all
+ours: the GM read only the event at hand and missed a gate one paragraph above it; the clock
+that `/import` seeds ran on hours and fired a climax the module ties to an event; the three
+menu options all pointed at the lair. Fixes: `gm-gates.sh` (book gates in scene context), the
+section "The road to the villain" in CLAUDE.md, event clocks for climaxes, menus that point
+different ways. Danger is now told by the story only, and dialogue carries no game terms.
+
+Sources behind the rules: The Alexandrian (funnels and layer cakes, three clue rule), D&D 3.5
+DMG (tailored and status quo encounters), Dungeon World (grim portents), OSR writing on
+showing danger in the fiction. Doc stamps not refreshed: okf is not installed here.

@@ -52,6 +52,7 @@ class SessionManager(EntityManager):
         "ruleset.json",
         "world-bible.json",
         "threat-clocks.json",
+        "book-gates.json",
         "campaign-memory.json",
         "chronicler.json",
         "world-tick-log.json",
@@ -703,7 +704,9 @@ class SessionManager(EntityManager):
         if self.get_preferences().get("action_menu", True):
             lines.append("Play style: action menu ON — end each beat with exactly THREE "
                          "numbered options, then a final line \"Or something else...\" to "
-                         "signal the player can always choose their own action.")
+                         "signal the player can always choose their own action. The three point "
+                         "different ways (ask or look closer, get ready or get help, act): never all "
+                         "at the main enemy, and never at what the book still holds back.")
         else:
             lines.append("Play style: action menu OFF — end beats with an open prompt; do "
                          "NOT list numbered choices. The player drives freely. "
@@ -873,8 +876,22 @@ class SessionManager(EntityManager):
             for clock_name, c in clocks.items():
                 cur, mx = int(c.get('current', 0)), int(c.get('max', 1))
                 bar = "●" * cur + "○" * max(0, mx - cur)
-                flag = "  ⚠ FULL — a beat is due" if cur >= mx else ""
+                flag = ("  ⚠ FULL — a beat is due (if the book ties the climax to an event that has not "
+                        "happened, the pressure shows and the climax waits)") if cur >= mx else ""
                 lines.append(f"{clock_name}: [{bar}] {cur}/{mx}{flag}")
+
+        # --- What the module itself holds back (its own words, until earned) ---
+        try:
+            from book_gates import BookGates
+            gates = BookGates(self._wsd)
+            held = gates.render()
+            if held:
+                lines += ["", held]
+            elif kit is not None and kit.edition() and gates.has_book() and not gates.data()["chapter"]:
+                lines += ["", "THE BOOK'S GATES: no chapter is set. Find the lines of the part in play and run "
+                              "`gm-gates.sh chapter <from>-<to> --levels <as the book says>` before play goes on."]
+        except Exception:
+            pass
 
         # --- Character ---
         lines.append("")
@@ -1659,6 +1676,9 @@ def main():
         location = ' '.join(args.location)
         result = manager.move_party(location)
         print(json.dumps(result, indent=2))
+        from book_gates import BookGates
+        for p in BookGates().on_arrival(result["current_location"]):
+            print("[GM ONLY: THE BOOK ON THIS PLACE] {}-{}: {}".format(*p["lines"], p["text"]))
 
     elif args.action == 'save':
         name = ' '.join(args.name)
