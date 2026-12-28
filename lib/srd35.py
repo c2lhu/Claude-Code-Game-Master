@@ -5,6 +5,7 @@ Read the actual D&D 3.5 rules text instead of remembering it.
   srd35.py "power attack" goblin          entries from the SRD, shortened
   srd35.py --full fireball                the whole entry
   srd35.py "sneak attack" "feature:rage"  a class feature (the prefix when a spell shares the name)
+  srd35.py "rule:poison" "monster:elf"    the rule, not the spell; the stat block, not the race
   srd35.py "class:incarnate"              the class, when something else has that name
   srd35.py --grep "attacks of opportunity"   search every SRD entry
   srd35.py "mind flayer" swordsage        not in the SRD: falls through to other sites
@@ -120,13 +121,66 @@ def find(entries, name):
 
 
 CORE = "barbarian bard cleric druid fighter monk paladin ranger rogue sorcerer wizard".split()
-ALIASES = {"turn undead": "turn or rebuke undead", "rebuke undead": "turn or rebuke undead"}
+ALIASES = {"turn undead": "turn or rebuke undead", "rebuke undead": "turn or rebuke undead",
+           "attack of opportunity": "attacks of opportunity", "grappled": "grappling",
+           "negative level": "energy drain and negative levels", "ability damage": "ability score loss",
+           "ability drain": "ability score loss", "starvation": "starvation and thirst", "swimming": "swim",
+           # a player's race; "monster:elf" is the stat block
+           "human": "humans", "elf": "elves", "dwarf": "dwarves", "gnome": "gnomes", "halfling": "halflings",
+           "half-elf": "half-elves", "half-orc": "half-orcs"}
+# Pages whose entries are labelled lines or table rows, not headings.
+LINES = ("abilitiesAndConditions", "weapons", "armor", "goodsAndServices", "specialMaterials", "injuryAndDeath",
+         "magicItemsAW", "magicItemsICA", "magicItemsPRR", "magicItemsSSW", "magicItemsWI", "magicItemsCreation",
+         "initiativeAndAoO", "movement", "carryingAndExploration", "wildernessAndEnvironment")
+# The SRD leaves out the wizards' names: Melf's Acid Arrow is Acid Arrow there.
+WIZARDS = re.compile(r"^(bigby|drawmij|evard|leomund|melf|mordenkainen|nystul|otiluke|otto|rary|tasha|tenser)['\u2019]?s ", re.I)
+_SIZE_OR_AGE = re.compile(r"^(fine|diminutive|tiny|small|medium|large|huge|gargantuan|colossal|elder|greater|wyrmling|very young|"
+                          r"young adult|young|juvenile|mature adult|adult|very old|old|ancient|great wyrm|wyrm) ", re.I)
+
+
+def line_entry(name, pages=LINES):
+    """[(page, text)] for what the SRD keeps in a table row or a labelled line: weapons,
+    armour, goods, magic items, conditions."""
+    out, want = [], key(name)
+    for page in pages:
+        found = []
+        try:
+            lines = plain(fetch(f"{SRD}{page}.html")).split("\n")
+        except OSError:
+            continue
+        for line in lines:
+            label = re.match(r"([A-Z][^:]{1,60}?)\s*:\s+\S", line)
+            row = re.match(r"([A-Z][A-Za-z',() -]+?)\s+(?:[\d\u2014+]|1/)", line)
+            if any(m and key(re.sub(r"\(.*?\)", "", m.group(1))) == want for m in (label, row)) and line not in found:
+                found.append(line)
+        if found:
+            out.append((page, "\n".join(found)))
+    return out
+
+
+def other_wording(entries, name):
+    """The SRD's own name for something, as (note, entry): wizards' names, sizes and ages of
+    monsters, and wands, scrolls and potions, which are priced by their spell."""
+    m = re.match(r"(wand|scroll|potion|oil) of (.+)", name, re.I)
+    if m:
+        price = {"wand": "750 gp x spell level x caster level, 50 charges", "scroll": "25 gp x spell level x caster level"}
+        hits = [h for h in find(entries, m.group(2)) if "/spells" in h[2]]
+        return [(f"{name}: {price.get(m.group(1).lower(), '50 gp x spell level x caster level')} "
+                 "(level 0 counts as 1/2), plus costly components. The spell:", h) for h in hits[:1]]
+    if WIZARDS.match(name):
+        rest = WIZARDS.sub("", name)
+        return [(f"{name}:", h) for h in (find(entries, rest) or find(entries, f"mage's {rest}"))[:1]]
+    if _SIZE_OR_AGE.match(name):
+        return [(f"{name}: find its row in this entry", h) for h in find(entries, _SIZE_OR_AGE.sub("", name))[:1]]
+    return []
 
 
 def feature(entries, name):
     """[(class, text)] of a class feature: 'sneak attack', 'wild shape'. Base classes first."""
     out = []
     for _, title, url, page in entries:
+        if "Hit Die" not in page[:3000]:        # cheap test first: cleaning the whole SRD takes seconds
+            continue
         text = plain(page)
         if "epic" in url.lower() or not re.search(r"Hit Die\s*:\s*d\d", text[:600]) or re.search(r"class(es)?$", title, re.I):
             continue
@@ -233,9 +287,16 @@ def main():
                     missing += 1
                     print(f"[NOT FOUND] no class page for {name}")
                 continue
-        only_feature = name.lower().startswith("feature:")
-        name = name[8:].strip() if only_feature else ALIASES.get(name.lower(), name)
+        kind, _, rest = name.partition(":")
+        kind = kind.lower() if rest and kind.lower() in ("feature", "rule", "monster") else ""
+        only_feature = kind == "feature"
+        name = rest.strip() if kind else ALIASES.get(name.lower(), name)
         hits = [] if only_feature else find(entries, name)
+        hits.sort(key=lambda h: "races.html" not in h[2])
+        if kind == "rule":              # poison the rule, not the spell
+            hits = [h for h in hits if not re.search(r"/(spells|psionicPowers|monsters)[A-Z]", h[2])]
+        elif kind == "monster":
+            hits = [h for h in hits if re.search(r"onsters", h[2])]
         owners = feature(entries, name)
         if owners and not hits:
             print(f"=== {name}, class feature of {owners[0][0]} (SRD 3.5)\n{shorten(owners[0][1], a.full)}")
@@ -253,6 +314,19 @@ def main():
         if only_feature:
             missing += 1
             print(f"[NOT FOUND] no SRD class feature {name}; for other books read the class: \"class:<name>\"")
+            continue
+        lines = line_entry(name)
+        ring = re.match(r"(ring|rod|staff) of (.+)", name, re.I)
+        if not lines and ring:
+            page = {"ring": "magicItemsPRR", "rod": "magicItemsPRR", "staff": "magicItemsSSW"}[ring.group(1).lower()]
+            lines = line_entry(ring.group(2), [page])
+        if lines:
+            print(f"=== {name} (SRD 3.5)\n" + shorten("\n".join(text for _, text in lines[:3]), a.full))
+            continue
+        wording = other_wording(entries, name)
+        if wording:
+            note, hit = wording[0]
+            print(f"=== {note}\n{hit[1]} (SRD 3.5)\n{shorten(plain(hit[3]), a.full)}")
             continue
         other = creature(name) or book(name)
         for url, text in other[:1 if not a.full else 3]:

@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager
-from game_core import hp_state
+from game_core import absorb_temp_hp, find_condition, hp_state
 import visual_appearance as va_mod
 
 
@@ -516,6 +516,10 @@ class NPCManager(EntityManager):
                 return True
         else:
             sheet, source = _party_sheet_for_npc(npcs[name])
+            from world_kit import WorldKit
+            saves = WorldKit(self._kit_base).edition().get('saves')
+            if saves:
+                sheet['saves'] = {s: 0 for s in saves}
             npcs[name]['character_sheet'] = sheet
             if self._save_entities(self.npcs_file, npcs):
                 hp = sheet['hp']
@@ -580,6 +584,16 @@ class NPCManager(EntityManager):
 
         old_hp = hp['current']
         lethality, floor = self._lethality()
+        if amount > 0 and lethality.get('model') == 'negative-hp' and hp_state(old_hp, lethality) == 'dead':
+            print(f"[ERROR] {name} is dead at {old_hp} HP and cannot be healed. Magic that raises the dead, or damage "
+                  f"written by mistake: gm-npc.sh sheet \"{name}\" '{{\"hp\": {{\"current\": N}}}}'")
+            return False
+        if amount < 0:
+            conditions, left = absorb_temp_hp(sheet.get('conditions') or [], -amount)
+            if left != -amount:
+                sheet['conditions'] = conditions
+                print(f"Temporary hit points took {-amount - left}")
+                amount = -left
         hp['current'] = max(floor, min(hp['max'], hp['current'] + amount))
         npcs[name]['character_sheet']['hp'] = hp
 
@@ -733,16 +747,20 @@ class NPCManager(EntityManager):
 
         if action == 'add':
             from spells import may_expend       # a spell prepared twice can be spent twice
-            if condition in conditions and not may_expend(sheet, condition):
+            at = find_condition(conditions, condition)
+            if at is not None and "(" in condition and conditions[at] != condition:
+                conditions.pop(at)              # cast anew: it doesn't stack with itself
+            elif at is not None and not may_expend(sheet, condition):
                 print(f"[INFO] {name} already has condition: {condition}")
                 return True
             conditions.append(condition)
             action_word = "now has"
         elif action == 'remove':
-            if condition not in conditions:
+            at = find_condition(conditions, condition)
+            if at is None:
                 print(f"[INFO] {name} doesn't have condition: {condition}")
                 return True
-            conditions.remove(condition)
+            condition = conditions.pop(at)
             action_word = "no longer has"
         else:
             print(f"[ERROR] Unknown action: {action}. Use 'add' or 'remove'.")

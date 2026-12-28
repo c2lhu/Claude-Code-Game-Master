@@ -16,7 +16,7 @@ resolution:
    the like. Auras are inside `gm-rules.sh --full marshal`; the single invocations are not on the
    source site.
 2. `gm-d35.sh slots` refuses duskblade 20: the source prints that row without its last cell.
-3. Effects have no clock. `gm-spells.sh rest` lists what is still on the sheet; the GM removes it.
+3. Effects in minutes and hours have no clock (rounds do). `gm-spells.sh rest` lists what is still on the sheet; the GM removes it.
 4. Specialist wizards: the extra spell of each level is added by hand.
 
 ## Acceptance

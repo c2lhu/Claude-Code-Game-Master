@@ -208,8 +208,18 @@ def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
                 elif line not in features:
                     features.append(line)
             sheet['features'] = features
-        elif isinstance(value, dict) and isinstance(sheet.get(key), dict):
+        elif isinstance(sheet.get(key), dict):
+            if not isinstance(value, dict):
+                raise ValueError(f"{key} needs an object, not {value!r}")
             sheet[key] = {**sheet[key], **value}
+            if key == 'saves' and {'fort', 'ref', 'will'} & set(value):
+                # the six zeroes a new companion gets are another edition's saves
+                sheet[key] = {k: v for k, v in sheet[key].items()
+                              if v != 0 or k not in ('str', 'dex', 'con', 'int', 'wis', 'cha')}
+            if key == 'hp' and all(isinstance(sheet[key].get(k), int) for k in ('current', 'max')):
+                sheet[key]['current'] = min(sheet[key]['current'], sheet[key]['max'])
+        elif key in ('ac', 'level', 'bab', 'ac_touch', 'ac_flat_footed') and not isinstance(value, int):
+            raise ValueError(f"{key} needs a number, not {value!r}")
         else:
             sheet[key] = value
         changed.append(key.lstrip('+'))

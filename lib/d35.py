@@ -56,7 +56,10 @@ def parse_crit(text: str) -> Tuple[int, int]:
     m = re.fullmatch(r"(?:(\d+)(?:-20)?)?/?(?:x(\d+))?", text.strip().lower().replace("×", "x"))
     if not m or not text.strip():
         raise ValueError(f"bad critical {text!r}; write it like 19-20/x2")
-    return int(m.group(1) or 20), int(m.group(2) or 2)
+    low, mult = int(m.group(1) or 20), int(m.group(2) or 2)
+    if not 2 <= low <= 21 or mult < 1:
+        raise ValueError(f"bad critical {text!r}; write it like 19-20/x2")
+    return low, mult
 
 
 def parse_bonuses(text: str) -> List[int]:
@@ -313,6 +316,42 @@ def class_text(name: str) -> str:
     return found[0][1]
 
 
+# Casting classes and the class level that brings the first spells.
+_CASTERS = {"bard": 1, "cleric": 1, "druid": 1, "sorcerer": 1, "wizard": 1, "paladin": 4, "ranger": 4,
+            "duskblade": 1, "beguiler": 1, "warmage": 1, "dread necromancer": 1, "hexblade": 4, "favored soul": 1,
+            "spirit shaman": 1, "shugenja": 1, "wu jen": 1, "archivist": 1, "healer": 1, "adept": 1, "assassin": 1}
+
+
+def sheet_gaps(sheet: Dict[str, Any]) -> List[str]:
+    """What a finished 3.5 sheet still lacks, so that nobody makes the number up in play."""
+    if not str(sheet.get("class") or "").strip():
+        return ["class"]
+    if str(sheet["class"]).strip().lower() == "commoner":       # a guide or a rescued prisoner
+        return []
+    gaps, stats = [], sheet.get("stats") or {}
+    scores = [stats.get(a) for a in ("str", "dex", "con", "int", "wis", "cha")]
+    if None in scores:
+        gaps.append("ability scores")
+    elif set(scores) == {10}:
+        gaps.append("ability scores (all still 10)")
+    saves = sheet.get("saves")
+    if not isinstance(saves, dict) or not {"fort", "ref", "will"} <= set(saves):
+        gaps.append("saves (fort, ref, will)")
+    if sheet.get("bab") is None and sheet.get("attack_bonus") is None:
+        gaps.append("base attack (bab)")
+    if sheet.get("ac_touch") is None or sheet.get("ac_flat_footed") is None:
+        gaps.append("touch and flat-footed AC")
+    if not sheet.get("skills"):
+        gaps.append("skills")
+    named = str(sheet["class"]).lower()
+    for caster, first in _CASTERS.items():
+        m = re.search(rf"\b{caster}\b\s*(\d*)", named)
+        if m and int(m.group(1) or sheet.get("level") or 1) >= first and not sheet.get("spells"):
+            gaps.append("spells (gm-spells.sh set)")
+            break
+    return gaps
+
+
 # Bonuses that stop working against a touch attack / when flat-footed.
 _NOT_TOUCH = {"armor", "shield", "natural"}
 _NOT_FLAT = {"dex", "dodge"}
@@ -467,6 +506,8 @@ def main():
             out = attack_routine(bonuses, args.ac, damage, low, mult, args.extra, args.dr, args.miss, args.times)
             text = _show_attack(out, args.vs or "") + (f"\n({lost})" if lost else "")
         elif args.action == "save":
+            if (args.half or 0) < 0:
+                raise ValueError("--half is the damage, 0 or more")
             out, lines = [], []
             for who in args.who:
                 if args.type and not re.search(r":\s*[+-]?\d+$", who):
@@ -551,6 +592,8 @@ def main():
                                (part.partition("=") for part in args.parts)])
             text = f"AC {out['ac']}, touch {out['touch']}, flat-footed {out['flat_footed']}"
     except (ValueError, ZeroDivisionError) as e:
+        if "invalid literal for int()" in str(e):
+            e = "a number is missing: write name=value pairs, as in str=16,dex=14 or armor=4 dex=2"
         sys.exit(emit_error(str(e), json_mode=json_mode))
     emit(out, json_mode=True) if json_mode else print(text)
 

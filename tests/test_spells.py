@@ -290,10 +290,10 @@ def test_undead_are_destroyed_at_zero_and_have_no_vitals(camp):
     assert cm.no_vitals("Skeleton") and cm.no_vitals("Ooze") and not cm.no_vitals("Orc")
     hit = lambda who, *a: _tool(world, "gm-d35.sh", "attack", "--bonus", "+90", "--vs", who, "--dmg", "1",
                                 "--crit", "2-20/x4", "--sneak", "100", *a).stdout
-    for _ in range(4):                                              # a natural 1 misses
-        out = hit("Ooze")
-        assert "0 damage" in out or "1 damage" in out and "no vital spots" in out
-        assert "101 damage" in hit("Orc") or "104 damage" in hit("Orc") or "miss" in out or "natural 1" in out
+    total = lambda text: int(text.split(" hit(s), ")[1].split(" ")[0])     # a natural 1 misses: 0
+    out = hit("Ooze")
+    assert total(out) in (0, 1) and "no vital spots" in out
+    assert total(hit("Orc")) in (0, 101, 104)
     assert "no sneak attack against concealment" in hit("Orc", "--miss", "20")
 
 

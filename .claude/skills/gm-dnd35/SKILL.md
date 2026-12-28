@@ -22,6 +22,7 @@ The book in play outranks the SRD for its own creatures and items. If that book 
 ## Rolls
 - Attack: natural 20 hits and threatens, natural 1 misses. Saves: natural 20 succeeds, natural 1 fails. **Skill and ability checks have no automatic success or failure**: a 20 or 1 only colours the telling, whatever the general dice rule in CLAUDE.md says.
 - DC: very easy 0, easy 5, average 10, tough 15, challenging 20, formidable 25, heroic 30, nearly impossible 40. Take 10 when not threatened or distracted; take 20 when there is time and failure costs nothing.
+- There is no passive perception and no Perception, Athletics or Persuasion skill: Spot, Listen, Search and Sense Motive are rolled (hidden, when the player shouldn't know), or taken as 10 + bonus for someone merely walking by. NPC attitudes change by Diplomacy: hostile to unfriendly 20, unfriendly to indifferent 15, indifferent to friendly 15, friendly to helpful 20.
 - Typical −2/+2 for circumstances. Same-named bonuses don't stack (the best counts); dodge, circumstance and untyped ones do.
 - Decide what failure costs before rolling, as gm-skills says. That craft advice still applies; its numbers don't.
 
@@ -34,11 +35,12 @@ Do this in one Bash call, then never look a number up again in that fight:
 
 Each round: attack, `gm-combat.sh hp`, `gm-combat.sh next-turn` in one call (it prints whose turn it is with their attack line, and every AC **as it is now**: attack that number). When the others acted in the same reply, go straight to the hero: `gm-combat.sh turn "<hero>"` (never repeat `next-turn`). Someone who flees or gives up: `gm-combat.sh leave "<name>"`; the fallen are skipped by themselves. `gm-combat.sh end` when it is over: it brings the maneuvers back and ends *charging* by itself, so end every fight before the next begins. A hero's hit points are kept on the sheet with `gm-player.sh hp` / `gm-npc.sh hp`, not in the tracker. The player sees the order and how hurt each enemy looks in the status bar.
 
-**Effects carry their numbers.** Write what an effect changes into its text, and the app adds it to AC and saves by itself: `gm-condition.sh add "<hero>" "Magic Circle vs Evil (+2 AC, +2 saves, 80 min)"`, `"Charging (-2 AC)"`, `"Shield (+4 AC)"`. "vs Evil" in the name makes it count only there. Leave out a bonus that doesn't stack with what is already on the sheet, and remove the effect when it ends (*charging* at the hero's next turn).
+**Effects carry their numbers.** Write what an effect changes into its text, and the app adds it to AC and saves by itself: `gm-condition.sh add "<hero>" "Magic Circle vs Evil (+2 AC, +2 saves, 80 min)"`, `"Charging (-2 AC)"`, `"Shield (+4 AC)"`. "vs Evil" in the name makes it count only there. **Durations in rounds count themselves:** `"Haste (+1 AC, 7 rounds)"` loses one as its bearer's turn begins and leaves with a "Ran out" line. **Temporary hit points** take damage first: `"False Life (+9 temp HP, 9 h)"`. Leave out a bonus that doesn't stack with what is already on the sheet, and remove the effect when it ends (*charging* at the hero's next turn).
 
 ## A round
 Initiative 1d20 + Dex, high to low. Everyone is flat-footed until they first act. Surprise round: one standard or move action.
 On a turn: standard + move, or two moves, or one full-round action; plus one swift, free actions, and a 5-ft step if there is no other movement. **More than one attack needs a full attack** (full-round).
+Delaying: `gm-combat.sh initiative "<hero>=8"` moves them down and passes the turn on. Reinforcements: `add-enemy` with their own `--init`.
 **Attacks of opportunity** (one a round without Combat Reflexes): leaving a threatened square (not by 5-ft step or withdraw), casting, shooting, standing up, drinking a potion, or trying to disarm, grapple, trip, sunder or bull rush without the feat. Tumble DC 15 avoids the movement one.
 
 | Situation | Effect |
@@ -63,6 +65,8 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`: they count be
 - **−10: dead.** Run `gm-player.sh kill` and the Death Protocol.
 - 50+ damage from one attack: Fort DC 15 or die.
 - Coup de grace on a helpless target: full-round, automatic critical, then Fort DC 10 + damage or die.
+- **Nonlethal damage** is counted apart, never taken off hit points: `gm-condition.sh add "<hero>" "Nonlethal 7"`. Equal to current HP: staggered (one action). Above it: unconscious. Heals 1 an hour per level, and magical healing removes as much of it as it heals.
+- **Ability damage:** write the new score and note the old one (`"Str damage 4 (was 16)"`), and change attack, saves and AC with it. 1 point a day comes back; drain doesn't. Con loss lowers HP by 1 per level per point of modifier.
 - Natural healing: 1 HP per level for a night's rest. No short rests.
 
 ## Magic
@@ -95,4 +99,4 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`: they count be
 | Negative level | −1 attacks, saves, checks, −5 HP, one highest spell lost |
 
 ## Experience
-Milestone campaigns: the GM grants levels at story beats, no XP arithmetic. Otherwise, after the fight: `gm-d35.sh xp` for each CR, add them up, then `gm-player.sh xp "<hero>" +<share>` once: it gives every party member the same share and levels them too. Award clever non-kill wins as if the enemy was beaten. On LEVEL_UP read `characters.md`.
+Milestone campaigns: the GM grants levels at story beats, no XP arithmetic. Otherwise, after the fight: `gm-d35.sh xp` for each CR, add them up, then `gm-player.sh xp "<hero>" +<share>` once: it gives every party member the same share and levels them too. Award clever non-kill wins as if the enemy was beaten. A stunt worth its own prize: `gm-player.sh award --tier minor|major|legendary` gives the hero one share of an easy, even or hard encounter of their level. On LEVEL_UP read `characters.md`.

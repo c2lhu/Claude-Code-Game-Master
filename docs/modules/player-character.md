@@ -116,6 +116,9 @@ print what share of a level the award is; nothing is capped, since DMG Table 34 
 
 ## Spectacle awards route back through `award_xp`
 
+In 3.5 the amount is one share of an encounter of the hero's level (`spectacle_xp_per_level` in
+`lib/editions.py`), not a part of the gap to the next level.
+
 `award_spectacle` computes amounts via `game_core.spectacle_award`, then — for XP-based
 kits — applies them **through `award_xp`** rather than writing XP directly, specifically
 so `LEVEL_UP` detection still fires. A spectacle beat can therefore level the character,

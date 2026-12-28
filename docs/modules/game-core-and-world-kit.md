@@ -159,15 +159,16 @@ default, so existing campaigns are untouched.
 | Piece | `dnd35` | `adnd2e` |
 |---|---|---|
 | Rules prose (named in the KIT block) | skill `gm-dnd35` | skill `gm-adnd2e`, with the optional rules in its `table-rules.md` |
-| Unfinished sheets named in the scene context | — | `adnd2e.sheet_gaps` (house rule `"proficiencies": false` drops that part) |
+| Unfinished sheets named in the scene context | `d35.sheet_gaps` | `adnd2e.sheet_gaps` (house rule `"proficiencies": false` drops that part) |
 | Arithmetic (persists nothing) | `gm-d35.sh` → `lib/d35.py` | `gm-adnd2e.sh` → `lib/adnd2e.py` |
 | Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: a local index of the 2e wiki, built once by `gm-rules.sh setup-2e <dump>` |
 | HP: `lethality: negative-hp`, floor from `hp_floor()`, names from `hp_state()` | 0 disabled, below dying, −10 dead | Death's Door: 0 to −9 dying, −10 dead; enemies die at 0. `"lethality": "gritty"` = dead at 0 |
 | Creature kinds (`gm-combat.sh add-enemy --kind`) | undead and constructs are destroyed at 0; they, oozes, plants and elementals take no critical or sneak damage | not used |
-| Initiative | high first | low first, re-rolled each round with `gm-combat.sh initiative` |
+| Effects | `(+1 AC, 7 rounds)` loses a round as its bearer's turn begins (`count_rounds`); `(+9 temp HP)` takes damage first; the same effect again replaces the old one | temporary hit points and replacing only |
+| Initiative | high first; new numbers mid-fight are a delay and keep the turn | low first, re-rolled each round with `gm-combat.sh initiative` |
 | When a fight ends | `Expended:` maneuvers and *charging* are removed (`ends_with_fight`); a spell marked that way stays until a rest (`spells.is_spell`) | nothing |
 | Spells left today, hero and companions | `gm-spells.sh` → `lib/spells.py`, kept as `spells` on the sheet; the number per day from `gm-d35.sh slots`, read off the class table | same tool, not used by its skill |
-| XP | one table | one per class (`xp_by_class`); a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
+| XP | one table, at most one level per award | one per class (`xp_by_class`); a multi-class award is split evenly, each class levels alone (`classes` on the sheet) |
 | `house_rules` (`notes` are printed in the KIT block) | `power_attack_two_handed` | `natural_20`: none / double / extra; and the standing rules of the preset (`house_rules` in `lib/editions.py`), which every 2e campaign gets and overrides key by key. `excluded_sources` filters `gm-rules.sh`, `hp_reroll_percent` drives `gm-adnd2e.sh hp` |
 
 Reaching −10 prints DEAD but leaves `status: dying`: `kill` stays the only writer of

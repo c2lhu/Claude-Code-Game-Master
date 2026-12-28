@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager
 from character_schema import to_flat, is_open_schema
-from game_core import hp_state
+from game_core import absorb_temp_hp, find_condition, hp_state
 
 
 class PlayerManager(EntityManager):
@@ -272,6 +272,11 @@ class PlayerManager(EntityManager):
         while new_level < len(thresholds) and current_xp >= thresholds[new_level]:
             new_level += 1
 
+        if self.world_kit().edition().get('one_level_per_award') and new_level > current_level + 1:
+            new_level = current_level + 1
+            current_xp = thresholds[new_level] - 1
+            print("One level at a time: the XP beyond it is lost")
+
         leveled_up = new_level > current_level
         if leveled_up:
             char['level'] = new_level
@@ -341,6 +346,10 @@ class PlayerManager(EntityManager):
             sheet = npc.get('character_sheet')
             if not isinstance(sheet, dict) or 'dead' in (npc.get('status'), sheet.get('status')):
                 continue
+            hp = sheet.get('hp')
+            if isinstance(hp, dict) and isinstance(hp.get('current'), int) and \
+                    hp_state(hp['current'], self.world_kit().lethality()) == 'dead':
+                continue
             rose = self._share_xp(sheet, amount, hero)
             result['party'][who] = {'xp': sheet['xp'], 'level': sheet.get('level')}
             if rose:
@@ -399,6 +408,9 @@ class PlayerManager(EntityManager):
         new_level = level
         while new_level < len(table) and xp >= table[new_level]:
             new_level += 1
+        if self.world_kit().edition().get('one_level_per_award') and new_level > level + 1:
+            new_level = level + 1
+            xp = table[new_level] - 1
         sheet['xp'], sheet['level'] = xp, new_level
         return str(new_level) if new_level > level else None
 
@@ -442,6 +454,7 @@ class PlayerManager(EntityManager):
             # name degrades to milestone here exactly as it does in the core.
             'model': self.world_kit().progression.name,
             'tiers': spec.get("tiers") or game_core.DEFAULT_SPECTACLE_TIERS,
+            'per_level': None if spec.get("tiers") else self.world_kit().edition().get("spectacle_xp_per_level"),
             'follower_field': spec.get("follower_field"),   # e.g. "followers"
             'follower_label': spec.get("follower_label", "followers"),
         }
@@ -484,6 +497,9 @@ class PlayerManager(EntityManager):
             valid = ', '.join(award.get('valid', []))
             print(f"[ERROR] Unknown tier '{tier}'. Valid: {valid}")
             return {'success': False, 'error': award.get('error', 'unknown tier')}
+
+        if award['xp'] > 0 and cfg['per_level']:
+            award['xp'] = round(cfg['per_level'][award['tier']] * int(char.get('level') or 1))
 
         result = {'success': True, 'name': actual_name, 'tier': award['tier'], 'reason': reason}
 
@@ -589,6 +605,17 @@ class PlayerManager(EntityManager):
 
         # Apply change and clamp between the kit's floor (0, or -10 in 3.5) and max
         lethality = self.world_kit().lethality()
+        if amount > 0 and lethality.get('model') == 'negative-hp' and hp_state(current_hp, lethality) == 'dead':
+            print(f"[ERROR] {char.get('name', name)} is dead at {current_hp} HP and cannot be healed: record it with "
+                  "gm-player.sh kill (then revive, if magic does). Damage written by mistake: "
+                  "gm-player.sh sheet '{\"hp\": {\"current\": N}}'")
+            return {'success': False, 'error': 'dead', 'current_hp': current_hp, 'status': 'dying'}
+        if amount < 0:
+            conditions, left = absorb_temp_hp(char.get('conditions') or [], -amount)
+            if left != -amount:
+                char['conditions'] = conditions
+                print(f"Temporary hit points took {-amount - left}")
+                amount = -left
         new_hp = max(self.world_kit().hp_floor(), min(current_hp + amount, max_hp))
         char['hp']['current'] = new_hp
         state = hp_state(new_hp, lethality)
@@ -612,7 +639,7 @@ class PlayerManager(EntityManager):
         # Determine status
         if amount < 0:
             print(f"DAMAGE {char_name} took {abs(amount)} damage!")
-        else:
+        elif amount > 0:
             print(f"HEAL {char_name} healed {amount} HP!")
 
         print(f"HP: {new_hp}/{max_hp}")
@@ -960,7 +987,8 @@ class PlayerManager(EntityManager):
             }
 
         # Apply change
-        new_gold = current_gold + amount
+        new_gold = round(current_gold + amount, 2)
+        new_gold = int(new_gold) if new_gold == int(new_gold) else new_gold
         if new_gold < 0:
             print(f"[WARNING] {char_name} only has {current_gold} gold (tried to spend {abs(amount)}). Set to 0.")
             new_gold = 0
@@ -1142,8 +1170,13 @@ class PlayerManager(EntityManager):
         if action == 'add':
             # Case-insensitive dedup
             from spells import may_expend       # a spell prepared twice can be spent twice
-            if condition.lower() not in [c.lower() for c in conditions] or may_expend(char, condition):
-                conditions.append(condition)
+            at = find_condition(conditions, condition)
+            again = at is not None and "(" in condition and conditions[at] != condition
+            if at is None or again or may_expend(char, condition):
+                if again:                       # cast anew: it doesn't stack with itself
+                    conditions[at] = condition
+                else:
+                    conditions.append(condition)
                 char['conditions'] = conditions
                 if not self._save_character(name, char):
                     return {'success': False}
@@ -1154,11 +1187,7 @@ class PlayerManager(EntityManager):
 
         elif action == 'remove':
             # Case-insensitive match
-            found_idx = None
-            for idx, c in enumerate(conditions):
-                if c.lower() == condition.lower():
-                    found_idx = idx
-                    break
+            found_idx = find_condition(conditions, condition)
             if found_idx is None:
                 print(f"[ERROR] Condition '{condition}' not found on {char_name}")
                 return {'success': False}
@@ -1484,10 +1513,10 @@ def main():
         if args.amount:
             amount_str = args.amount
             try:
-                if amount_str.startswith('+'):
-                    amount = int(amount_str[1:])
-                else:
-                    amount = int(amount_str)
+                amount = round(float(amount_str), 2)        # 0.05 is five coppers
+                if amount != amount or abs(amount) == float('inf'):
+                    raise ValueError
+                amount = int(amount) if amount == int(amount) else amount
             except ValueError:
                 print(f"[ERROR] Invalid gold amount: {args.amount}")
                 sys.exit(1)

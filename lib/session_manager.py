@@ -970,6 +970,16 @@ class SessionManager(EntityManager):
                              "gm-adnd2e/characters.md) ---")
                 lines += gaps + [""]
 
+        if kit is not None and kit.kit() == "dnd35":
+            from d35 import sheet_gaps as gaps_35
+            sheets = [(char.get("name", "?"), char)] if char else []
+            sheets += [(n, d.get("character_sheet") or {}) for n, d in party.items() if d.get("status") != "dead"]
+            gaps = [f"{n}: {', '.join(g)}" for n, s in sheets if (g := gaps_35(s))]
+            if gaps:
+                lines.append("--- UNFINISHED SHEETS (fill these in, gm-dnd35/characters.md; don't guess the numbers "
+                             "in play) ---")
+                lines += gaps + [""]
+
         # --- Present NPCs (voices, inner life, and what they remember; never mutate) ---
         present_npcs = self._present_npcs(npcs, location, full=full)
         if present_npcs:

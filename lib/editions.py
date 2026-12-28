@@ -28,6 +28,15 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
         # Effects that end with the fight: maneuvers come back (spells don't: spells.is_spell),
         # a charge's AC penalty goes.
         "ends_with_fight": [r"^expended:", r"^charging\b"],
+        # 'Haste (+1 AC, 5 rounds)' loses a round when its bearer's turn begins.
+        "count_rounds": True,
+        "dying_note": "dying: roll 1d100 unless tended; 10 or less and they are stable, otherwise -1 HP",
+        # More XP than that at once is lost: one level, one short of the next (PHB ch. 3).
+        "one_level_per_award": True,
+        "saves": ["fort", "ref", "will"],
+        # Spectacle XP per hero level: one of four sharing an easy (CR two below), an even
+        # and a hard (CR two above) encounter. progression.spectacle.tiers overrides it.
+        "spectacle_xp_per_level": {"minor": 37.5, "major": 75, "legendary": 150},
         # XP to reach level L+1 is L*(L+1)/2 * 1000 (1,000 / 3,000 / 6,000 / 10,000 ...).
         "xp_thresholds": [lvl * (lvl + 1) // 2 * 1000 for lvl in range(1, 20)],
     },

@@ -198,11 +198,32 @@ def heal(current_hp: int, max_hp: int, amount: int) -> int:
     return min(max_hp, current_hp + max(0, amount))
 
 
+def _condition_name(text: Any) -> str:
+    """'Haste (+1 AC, 7 rounds)' -> 'haste': the numbers are not part of the name."""
+    return str(text).split("(")[0].strip().lower()
+
+
+def find_condition(conditions: List[str], condition: str) -> Optional[int]:
+    """Where a condition stands: the same text, or else the same name with other numbers."""
+    texts = [str(c).strip().lower() for c in conditions or []]
+    want = str(condition).strip().lower()
+    if want in texts:
+        return texts.index(want)
+    names = [_condition_name(c) for c in conditions or []]
+    return names.index(_condition_name(condition)) if _condition_name(condition) in names else None
+
+
 def add_condition(conditions: List[str], condition: str) -> List[str]:
-    """Add a condition (idempotent). Returns a new list."""
+    """Add a condition; the same effect again replaces it, for it doesn't stack with
+    itself. Returns a new list."""
     out = list(conditions or [])
-    if condition and condition not in out:
+    if not condition:
+        return out
+    at = find_condition(out, condition)
+    if at is None:
         out.append(condition)
+    elif "(" in condition:
+        out[at] = condition
     return out
 
 
@@ -229,6 +250,39 @@ def effect_bonus(conditions: List[str], what: str) -> Dict[str, int]:
     return {k: v for k, v in out.items() if v}
 
 
+_TEMP_HP = re.compile(r"([+-]?)(\d+)(\s+temp(?:orary)?\s+(?:hp|hit points?)\b)", re.I)
+
+
+def absorb_temp_hp(conditions: List[str], damage: int) -> tuple:
+    """Damage takes temporary hit points first: 'False Life (+9 temp HP)' becomes
+    '(+4 temp HP)' after 5. Returns (conditions, damage left for the real ones)."""
+    out = []
+    for text in conditions or []:
+        found = _TEMP_HP.search(str(text)) if damage > 0 else None
+        if found and found.group(1) != "-":
+            taken = min(damage, int(found.group(2)))
+            damage -= taken
+            text = _TEMP_HP.sub(f"+{int(found.group(2)) - taken}\\3", str(text), count=1)
+        out.append(text)
+    return out, damage
+
+
+_ROUNDS = re.compile(r"\b(\d+)(\s+rounds?\b)", re.I)
+
+
+def count_down(conditions: List[str]) -> tuple:
+    """One round less on every effect that names rounds: 'Haste (+1 AC, 5 rounds)'.
+    Returns (conditions, those that ran out)."""
+    out, gone = [], []
+    for text in conditions or []:
+        found = _ROUNDS.search(str(text))
+        if found and int(found.group(1)) <= 1:
+            gone.append(str(text))
+        else:
+            out.append(_ROUNDS.sub(lambda m: f"{int(m.group(1)) - 1}{m.group(2)}", str(text), count=1) if found else text)
+    return out, gone
+
+
 def live_ac(base: int, conditions: List[str], low_is_good: bool = False) -> str:
     """'21', '19 (base 21)', '21, 23 vs Evil': AC with the active effects in it.
     A plus always means better protected, also where low AC is good (AD&D)."""
@@ -240,7 +294,8 @@ def live_ac(base: int, conditions: List[str], low_is_good: bool = False) -> str:
 
 def remove_condition(conditions: List[str], condition: str) -> List[str]:
     """Remove a condition if present. Returns a new list."""
-    return [c for c in (conditions or []) if c != condition]
+    at = find_condition(conditions, condition)
+    return [c for i, c in enumerate(conditions or []) if i != at]
 
 
 # ---------------------------------------------------------------- progression

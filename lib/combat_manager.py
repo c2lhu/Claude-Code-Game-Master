@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from character_schema import can_do, first_name
 from entity_manager import EntityManager
-from game_core import apply_harm, effect_bonus, heal, hp_state, live_ac, add_condition, remove_condition
+from game_core import apply_harm, count_down, effect_bonus, find_condition, heal, hp_state, live_ac, add_condition, remove_condition
 from spells import is_spell
 from world_kit import WorldKit
 
@@ -30,6 +30,7 @@ class CombatManager(EntityManager):
         super().__init__(world_state_dir)
         self.combat_file = "combat_state.json"
         self.kit = WorldKit(world_state_dir)
+        self.ran_out: List[str] = []        # effects that ended with the last command
 
     def _load(self) -> Dict[str, Any]:
         return self.json_ops.load_json(self.combat_file) or {}
@@ -60,8 +61,14 @@ class CombatManager(EntityManager):
         if stats:
             combatant['stats'] = stats
         combatant.update({k: v for k, v in (('touch', touch), ('flat', flat), ('kind', kind)) if v is not None})
-        data.setdefault('combatants', []).append(combatant)
+        order = data.setdefault('combatants', [])
+        at = data.get('turn_index', 0)
+        # Reinforcements don't take the turn away from whoever has it.
+        acting = order[at] if at < len(order) and (at or data.get('round', 1) > 1) else None
+        order.append(combatant)
         self._sort(data)
+        if acting:
+            data['turn_index'] = order.index(acting)
         self._save(data)
         return combatant
 
@@ -112,15 +119,22 @@ class CombatManager(EntityManager):
         data['combatants'].sort(key=lambda c: c.get('initiative', 0), reverse=not self._low_first())
 
     def set_initiative(self, values: Dict[str, int]) -> Optional[Dict[str, Any]]:
-        """New initiative numbers (a round's re-roll); the first in order acts next."""
+        """New initiative numbers. Low-first editions re-roll each round, so the first in
+        order acts next; elsewhere it is a delay, and the turn stays where it was, or
+        passes to the next in line when the one who delays had it."""
         data = self._load()
         found = {name: self._find(data, name) for name in values}
         if not values or None in found.values():
             return None
+        order, at, acting = data['combatants'], data.get('turn_index', 0), None
+        if not self._low_first() and (at or data.get('round', 1) > 1 or len(values) < len(order)):
+            moving, sheets = [id(c) for c in found.values()], self._sheets()
+            line = order[at:] + order[:at]
+            acting = next((c for c in line if id(c) not in moving and self._acts(self._with_sheet_hp(c, sheets))), None)
         for name, c in found.items():
             c['initiative'] = int(values[name])
         self._sort(data)
-        data['turn_index'] = 0
+        data['turn_index'] = data['combatants'].index(acting) if acting else 0
         self._save(data)
         return data
 
@@ -147,6 +161,8 @@ class CombatManager(EntityManager):
         c = self._find(data, name)
         if c is None:
             return None
+        if action == 'remove' and find_condition(c['conditions'], condition) is None:
+            raise ValueError(f"{c['name']} has no {condition!r}: {', '.join(c['conditions']) or 'nothing at all'}")
         c['conditions'] = (add_condition(c['conditions'], condition) if action == 'add'
                            else remove_condition(c['conditions'], condition))
         self._save(data)
@@ -178,14 +194,47 @@ class CombatManager(EntityManager):
         self._save(data)
         return c
 
+    def _advance(self, data, target: int) -> None:
+        """Move the turn on to `target`, past everyone in between; a new round begins when
+        the order wraps. Effects counted in rounds lose one as their bearer's turn begins."""
+        order = data['combatants']
+        at, begins = data.get('turn_index', 0), []
+        while True:
+            at = (at + 1) % len(order)
+            if at == 0:
+                data['round'] = data.get('round', 1) + 1
+            begins.append(order[at])
+            if at == target:
+                break
+        data['turn_index'] = target
+        if not self.kit.edition().get('count_rounds'):
+            return
+        pc = self.json_ops.load_json("character.json") or {}
+        npcs = self.json_ops.load_json("npcs.json") or {}
+        sheets, changed = self._sheets(pc, npcs), False
+        for c in begins:
+            for holder in (c, self._sheet(c, sheets)):
+                left, gone = count_down(holder.get('conditions'))
+                if left != (holder.get('conditions') or []):
+                    holder['conditions'] = left
+                    changed = changed or holder is not c
+                    self.ran_out += [f"{c['name']}: {x}" for x in gone]
+        if changed:
+            if pc:
+                self.json_ops.save_json("character.json", pc)
+            if npcs:
+                self.json_ops.save_json("npcs.json", npcs)
+
     def next_round(self) -> Dict[str, Any]:
         """Everyone has acted: straight to the top of the next round."""
         data = self._load()
         if data.get('combatants'):
-            data['round'] = data.get('round', 1) + 1
-            sheets = self._sheets()
-            data['turn_index'] = next((i for i, c in enumerate(data['combatants'])
-                                       if self._acts(self._with_sheet_hp(c, sheets))), 0)
+            sheets, before = self._sheets(), data.get('round', 1)
+            first = next((i for i, c in enumerate(data['combatants'])
+                          if self._acts(self._with_sheet_hp(c, sheets))), 0)
+            self._advance(data, first)
+            if data['round'] == before:             # called before the first had acted
+                self._advance(data, first)
             self._save(data)
         return data
 
@@ -195,10 +244,7 @@ class CombatManager(EntityManager):
         c = self._find(data, name)
         if c is None:
             return None
-        at = data['combatants'].index(c)
-        if at <= data.get('turn_index', 0):
-            data['round'] = data.get('round', 1) + 1
-        data['turn_index'] = at
+        self._advance(data, data['combatants'].index(c))
         self._save(data)
         return data
 
@@ -226,13 +272,14 @@ class CombatManager(EntityManager):
                 self.json_ops.save_json("npcs.json", npcs)
         return ended
 
-    def _sheets(self) -> Dict[str, Dict[str, Any]]:
+    def _sheets(self, pc=None, npcs=None) -> Dict[str, Dict[str, Any]]:
         """Sheets of the heroes by lowercase name, for their AC as it is now."""
         out = {}
-        pc = self.json_ops.load_json("character.json") or {}
+        pc = self.json_ops.load_json("character.json") or {} if pc is None else pc
+        npcs = self.json_ops.load_json("npcs.json") or {} if npcs is None else npcs
         if pc.get('name'):
             out[pc['name'].lower()] = pc
-        for name, npc in (self.json_ops.load_json("npcs.json") or {}).items():
+        for name, npc in npcs.items():
             if isinstance(npc, dict) and npc.get('is_party_member') and npc.get('status') != 'dead':
                 out[name.lower()] = npc.get('character_sheet') or {}
         return out
@@ -334,13 +381,9 @@ class CombatManager(EntityManager):
         n = len(data.get('combatants', []))
         if n == 0:
             return data
-        sheets = self._sheets()
-        for _ in range(n):              # past the fallen and the fled
-            data['turn_index'] = (data.get('turn_index', 0) + 1) % n
-            if data['turn_index'] == 0:
-                data['round'] = data.get('round', 1) + 1
-            if self._acts(self._with_sheet_hp(data['combatants'][data['turn_index']], sheets)):
-                break
+        sheets, at = self._sheets(), data.get('turn_index', 0)
+        line = [(at + step) % n for step in range(1, n + 1)]            # past the fallen and the fled
+        self._advance(data, next((i for i in line if self._acts(self._with_sheet_hp(data['combatants'][i], sheets))), at))
         self._save(data)
         return data
 
@@ -390,6 +433,11 @@ class CombatManager(EntityManager):
             able = can_do(self._sheet(c, sheets), 300) if full else ""
             if able:
                 lines.append(f"    can: {able}")
+            note = self.kit.edition().get('dying_note')
+            if note and i == data.get('turn_index', 0) and hp_state(c['hp_current'], lethality) == 'dying' \
+                    and not any(re.match(r"\s*stable", str(x), re.I) for x in
+                                (c.get('conditions') or []) + list(self._sheet(c, sheets).get('conditions') or [])):
+                lines.append(f"    {note}")
             stats = c.get('stats')
             if stats and (i == data.get('turn_index', 0) or (full and stats not in shown)):
                 shown.add(stats)
@@ -463,7 +511,10 @@ def main():
     elif args.action == 'ac':
         out = m.set_ac(args.name, ac=args.ac, touch=args.touch, flat=args.flat)
     elif args.action == 'condition':
-        out = m.set_condition(args.name, args.op, args.condition)
+        try:
+            out = m.set_condition(args.name, args.op, args.condition)
+        except ValueError as e:
+            sys.exit(emit_error(str(e), json_mode=json_mode))
     elif args.action == 'next-turn':
         out = m.next_turn()
     elif args.action == 'next-round':
@@ -471,8 +522,9 @@ def main():
     elif args.action == 'turn':
         out = m.turn_of(args.name)
     elif args.action == 'leave':
-        out = [m.leave(n) for n in args.names]
-        out = None if None in out else out
+        here = m._load()
+        unknown = [n for n in args.names if m._find(here, n) is None]
+        out = None if unknown else [m.leave(n) for n in args.names]
     elif args.action == 'end':
         out = m.end()
     elif args.action in ('header', 'status'):
@@ -491,6 +543,8 @@ def main():
                   + (f". Over with the fight: {', '.join(out['recovered'])}" if out['recovered'] else ""))
         else:
             print(m.header())
+            if m.ran_out:
+                print(f"Ran out: {'; '.join(m.ran_out)}")
 
 
 if __name__ == "__main__":
