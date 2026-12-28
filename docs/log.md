@@ -180,3 +180,7 @@ different ways. Danger is now told by the story only, and dialogue carries no ga
 Sources behind the rules: The Alexandrian (funnels and layer cakes, three clue rule), D&D 3.5
 DMG (tailored and status quo encounters), Dungeon World (grim portents), OSR writing on
 showing danger in the fiction. Doc stamps not refreshed: okf is not installed here.
+
+The same day: a GM trimmed a module's XP to keep to "3 to 6 sessions a level". The table's rule
+is now that a module's own amounts are awarded in full, and that pace is only the default for
+what the GM makes up (CLAUDE.md, both edition skills, the 2e `xp_awards` house rule).

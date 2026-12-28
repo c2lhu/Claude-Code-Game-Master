@@ -104,4 +104,5 @@ Persist with `gm-player.sh hp`, `gm-npc.sh hp`, `gm-combat.sh hp`: they count be
 | Negative level | −1 attacks, saves, checks, −5 HP, one highest spell lost |
 
 ## Experience
+**The module sets the pace.** Every encounter of a module counts in full at its CR (a converted one at the converted CR), and so do the story and ad hoc awards it prints. Never trim them because the heroes level fast. A pace of your own only for what you make up.
 Milestone campaigns: the GM grants levels at story beats, no XP arithmetic. Otherwise, after the fight: `gm-d35.sh xp` for each CR, add them up, then `gm-player.sh xp "<hero>" +<share>` once: it gives every party member the same share and levels them too. Award clever non-kill wins as if the enemy was beaten. A stunt worth its own prize: `gm-player.sh award --tier minor|major|legendary` gives the hero one share of an easy, even or hard encounter of their level. On LEVEL_UP read `characters.md`.

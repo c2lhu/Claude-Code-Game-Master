@@ -143,6 +143,7 @@ A module paces itself: what must be learned first, who bars the way, which event
 - **A clue leads to the next step, not to the last one.** People know their own piece, and some are wrong. Nobody hands over the lair, the weakness and the way in together.
 - **The three options point different ways:** ask or look closer · get ready, rest, find help · act. Not all at the main enemy, and none at what is still held back. Never say which one is wise.
 - **The climax waits for its cause.** If the book starts it with an event (a death, a theft, a full moon), its clock is `--on event`, one segment for each step in the book. A clock that runs on hours is for pressure: another victim, a shut gate, fear in the street.
+- **XP in a module is what the module gives, in full,** however fast it levels them. "3 to 6 sessions a level" is only the default for what you make up yourself.
 - **Party below the chapter's levels:** the book's side matters come first, or another adventure, brought in by someone with a reason.
 
 ## The living world (fires on its own)

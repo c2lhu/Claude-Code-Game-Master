@@ -75,9 +75,10 @@ EDITIONS: Dict[str, Dict[str, Any]] = {
             "magic_items": "low magic: never for sale, no buyers; found, earned or taken",
             "race_level_limits": "DMG table 7 + table 8 bonus for a high prime requisite; "
                                  "beyond that, double XP per level",
-            "xp_awards": "at every 8-hour rest: the monsters' listed XP, divided by the party, for real threats "
-                         "overcome since the last one, plus individual class awards by DMG Table 34; "
-                         "a level takes 3 to 6 sessions",
+            "xp_awards": "at every 8-hour rest, for real threats overcome since the last one: the XP the module "
+                         "prints, in full, divided by the party and never trimmed for pace (what it leaves out: "
+                         "DMG Tables 31 and 32), plus individual class awards by DMG Table 34; "
+                         "only where no module sets the amounts, a level takes 3 to 6 sessions",
             "encumbrance": "gear by common sense; the weight of coins only in extreme amounts",
             "distance_and_movement": "loose: near, far, a round away; no counting of feet; day marches and chases by table-rules.md",
             "weapon_type_vs_armor": "not used",

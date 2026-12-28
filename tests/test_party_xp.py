@@ -117,3 +117,14 @@ def test_other_editions_keep_spectacle_and_say_nothing(party, capsys):
     assert pm.award_individual_xp("Hero", 5000)["success"]
     assert "of a level" not in capsys.readouterr().out
     assert pm.award_spectacle("Hero", "minor", "a flourish")["success"]
+
+
+def test_a_modules_xp_is_never_trimmed_for_pace():
+    from pathlib import Path
+    from lib.editions import edition
+    rule = edition("adnd2e")["house_rules"]["xp_awards"]
+    assert "never trimmed for pace" in rule and "only where no module" in rule
+    root = Path(__file__).parent.parent
+    for name in ("CLAUDE.md", ".claude/skills/gm-adnd2e/SKILL.md", ".claude/skills/gm-dnd35/SKILL.md"):
+        text = (root / name).read_text(encoding="utf-8").lower()
+        assert "module" in text and ("never trim" in text or "in full" in text), name
