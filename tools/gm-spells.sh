@@ -7,6 +7,8 @@
 #   gm-spells.sh cast "Vex" "Magic Missile" --level 2
 #   gm-spells.sh cast "Bram" "Cure Serious Wounds" --instead-of "Prayer"
 #   gm-spells.sh restore "Mira" "Fireball"       # a mistake, a pearl of power
+#   gm-spells.sh set "Bram" prepared.2="bull's strength, web" uses."turn undead"=3 charges."wand of web"=37/50
+#   gm-spells.sh use "Bram" "turn undead"        # daily uses, power points, charges
 #   gm-spells.sh rest --all
 #   gm-spells.sh show ["Mira"]
 

@@ -57,7 +57,9 @@ class DiceRoller:
         - natural_20: True if d20 rolled natural 20
         - natural_1: True if d20 rolled natural 1
         """
-        notation = notation.strip()
+        notation = notation.strip().lower()
+        if any(int(n) > 1000 for n in re.findall(r"(\d+)d", notation)):
+            raise ValueError(f"Invalid dice notation: {notation} (at most 1000 dice)")
         
         # Check for advantage (keep highest)
         match = self.advantage_pattern.fullmatch(notation)
@@ -217,6 +219,7 @@ def main():
         # Roll everything before printing: a typo in one shows no partial results.
         lines = []
         for arg in sys.argv[1:]:
+            arg = re.sub("[\u2212\u2013\u2012](?=\\d)", "-", arg)      # a typographic minus
             label, sep, notation = arg.rpartition(':')
             line = roller.format_result(roller.roll(notation))
             lines.append(f"{label.strip()}: {line}" if sep else line)

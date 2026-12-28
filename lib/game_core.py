@@ -232,22 +232,42 @@ _EFFECT = r"([+-]\d+)\s+((?:[a-z]+\s+){{0,3}}?){}\b(?:\s+(?:vs\.?|against)\s+([^
 _ONE_SAVE = re.compile(r"\b(fort|ref|will)", re.I)      # '+1 Reflex saves' is not every save
 
 
+# Named kinds of bonus don't add up with their own kind; dodge and unnamed ones do.
+_KIND = re.compile(r"\b(deflection|natural|armou?r|shield|morale|luck|sacred|profane|insight|resistance|"
+                   r"competence|enhancement)\b", re.I)
+
+
+def _stacked(bonuses: List[tuple]) -> int:
+    """[(number, kind)] added up the D&D way: the best of each kind, every penalty."""
+    best: Dict[str, int] = {}
+    total = 0
+    for n, kind in bonuses:
+        if kind and n > 0:
+            best[kind] = max(best.get(kind, 0), n)
+        else:
+            total += n
+    return total + sum(best.values())
+
+
 def effect_bonus(conditions: List[str], what: str) -> Dict[str, int]:
     """What the active effects add to `what` ('AC', 'saves'), read from their text.
 
     'Shield of Faith (+2 AC)' always counts; 'Magic Circle vs Evil (+2 AC)' only
     against evil. Returns {'': always, 'Evil': extra against evil, ...} without
-    zeroes. Effects are summed: whoever writes one leaves out what doesn't stack.
+    zeroes. Of one named kind (deflection, armor) only the best counts; the rest is summed.
     """
-    out: Dict[str, int] = {}
+    out: Dict[str, List[tuple]] = {}
     for text in conditions or []:
         found = re.search(_EFFECT.format(what), str(text), re.I)
         if found and not _ONE_SAVE.search(found.group(2)):
             name = str(text).split("(")[0]
             versus = re.search(r"\b(?:vs\.?|against)\s+(.+)", name, re.I)
             key = (versus.group(1) if versus else found.group(3) or "").strip()
-            out[key] = out.get(key, 0) + int(found.group(1))
-    return {k: v for k, v in out.items() if v}
+            kind = _KIND.search(found.group(2))
+            out.setdefault(key, []).append((int(found.group(1)), kind.group(1).lower().replace("armour", "armor") if kind else ""))
+    always = out.pop("", [])
+    result = {"": _stacked(always), **{k: _stacked(always + v) - _stacked(always) for k, v in out.items()}}
+    return {k: v for k, v in result.items() if v}
 
 
 _TEMP_HP = re.compile(r"([+-]?)(\d+)(\s+temp(?:orary)?\s+(?:hp|hit points?)\b)", re.I)
@@ -267,7 +287,7 @@ def absorb_temp_hp(conditions: List[str], damage: int) -> tuple:
     return out, damage
 
 
-_ROUNDS = re.compile(r"\b(\d+)(\s+rounds?\b)", re.I)
+_ROUNDS = re.compile(r"\b(\d+)(\s+rounds?\b)(?!\s*(?:/|per\b))", re.I)
 
 
 def count_down(conditions: List[str]) -> tuple:

@@ -229,3 +229,129 @@ def test_spectacle_is_worth_a_share_of_an_encounter(camp, tier, cr):
     pm = PlayerManager(camp[0])
     pm.patch({"level": 11, "xp": 55000})
     assert abs(pm.award_spectacle("Ash", tier)["xp_gained"] - d35.xp_award(11, cr) / 4) <= 0.5
+
+
+# --- mistakes a hurried GM makes ------------------------------------------------------------------
+
+def _tool(world, script, *args):
+    import os
+    import subprocess
+    root = Path(__file__).resolve().parent.parent
+    return subprocess.run(["bash", str(root / "tools" / script), *args], capture_output=True, text=True,
+                          env={**os.environ, "GM_WORLD_STATE_BASE": str(world)})
+
+
+@pytest.fixture
+def party(camp):
+    nm = NPCManager(camp[0])
+    nm.create_npc("Bram Vane", "a guard", "friendly")
+    nm.promote_to_party_member("Bram Vane")
+    CombatManager(camp[0]).add_combatant("Ogre 1", 29)
+    return camp
+
+
+def test_a_command_for_someone_else_never_touches_the_hero(party):
+    world, read = party
+    before = read("character.json")
+    for args, hint in ((("gm-player.sh", "hp", "Bram Vane", "-7"), "gm-npc.sh"), (("gm-player.sh", "hp", "bram", "-7"), "gm-npc.sh"),
+                       (("gm-condition.sh", "add", "Ogre 1", "Prone"), "gm-combat.sh"),
+                       (("gm-player.sh", "gold", "Bramm", "+5"), "the hero is Ash")):
+        r = _tool(world, *args)
+        assert r.returncode == 1 and hint in r.stdout + r.stderr, args
+    assert read("character.json") == before
+    pm = PlayerManager(world)
+    assert [pm.not_the_hero(n) for n in ("Ash", "ash", "Sir Ash", "player", "Ash of the Vale")] == [None] * 5
+    assert _tool(world, "gm-player.sh", "inventory", "list").returncode == 0
+
+
+def test_a_shared_family_name_is_not_enough(party):
+    pm = PlayerManager(party[0])
+    pm._save_character("x", {**HERO, "name": "Ash Vane"})
+    assert "Bram Vane" in pm.not_the_hero("Bram") and pm.not_the_hero("Ash") is None
+
+
+def test_xp_is_paid_by_the_hero_alone_and_never_a_level(party):
+    world, read = party
+    pm = PlayerManager(world)
+    pm.award_party_xp("Ash", 600)
+    companion = read("npcs.json")["Bram Vane"]["character_sheet"]["xp"]
+    assert pm.award_party_xp("Ash", -500)["current_xp"] == 10100
+    assert read("npcs.json")["Bram Vane"]["character_sheet"]["xp"] == companion
+    assert not pm.award_party_xp("Ash", -200)["success"] and read("character.json")["xp"]["current"] == 10100
+
+
+def test_a_typographic_minus_is_a_minus(party):
+    world, read = party
+    assert _tool(world, "gm-condition.sh", "add", "Ash", "Charging (\u22122 AC)").returncode == 0
+    assert read("character.json")["conditions"] == ["Charging (-2 AC)"]
+    assert _tool(world, "gm-player.sh", "hp", "Ash", "\u22123").returncode == 0 and read("character.json")["hp"]["current"] == 30
+    _tool(world, "gm-combat.sh", "add-enemy", "Imp", "5", "--stats", "F+1 R\u20132 W+3")
+    assert CombatManager(world).save_bonus("Imp", "ref") == (-2, True)
+    assert _tool(world, "gm-d35.sh", "attack", "--bonus", "\u22121/\u22126", "--ac", "5", "--dmg", "1d6\u22121").returncode == 0
+
+
+def test_names_in_any_alphabet(camp):
+    from lib.validators import Validators
+    good = ("Ίλια", "Μάρκος ο Γκρι", "D'arc", "Orc 2", "Éowyn")
+    assert all(Validators.validate_name(n)[0] for n in good)
+    assert not any(Validators.validate_name(n)[0] for n in ("", "../x", "a/b", "x;y", "a_b", "'"))
+    nm = NPCManager(camp[0])
+    assert nm.create_npc("Ίλια", "μάγισσα", "friendly") and nm.promote_to_party_member("Ίλια")
+    assert _tool(camp[0], "gm-spells.sh", "set", "Ίλια", "slots.1=3", "known.1=ασπίδα").returncode == 0
+    assert "2/3" in _tool(camp[0], "gm-spells.sh", "cast", "ίλια", "Ασπίδα").stdout
+
+
+def test_improved_evasion_halves_a_failure(camp):
+    r = _tool(camp[0], "gm-d35.sh", "save", "Ash:-90", "--dc", "90", "--half", "31", "--improved-evasion")
+    assert "→ 15" in r.stdout or "→ 0" in r.stdout          # 0 on a natural 20
+
+
+# --- lookup: old books and no connection ------------------------------------------------------------
+
+def test_a_35_book_comes_before_a_30_one():
+    found = [(f"https://dndtools.net/spells/{b}/x--1/", "") for b in ("savage-species--47", "complete-divine--56", "spell-compendium--86")]
+    assert [f[0].split("/")[4] for f in sorted(found, key=srd35._edition_order)] == [
+        "spell-compendium--86", "complete-divine--56", "savage-species--47"]
+
+
+def test_an_unreachable_site_is_not_a_missing_rule(monkeypatch, capsys, tmp_path):
+    def down(*a, **k):
+        raise OSError("no network")
+    monkeypatch.setattr(srd35, "CACHE", tmp_path)
+    monkeypatch.setattr(srd35, "UNREACHED", [])
+    monkeypatch.setattr(srd35.urllib.request, "urlopen", down)
+    monkeypatch.setattr(srd35.time, "sleep", lambda s: None)
+    monkeypatch.setattr(srd35, "load", lambda: [])
+    monkeypatch.setattr(srd35, "line_entry", lambda *a: [])
+    monkeypatch.setattr("sys.argv", ["x", "shadow hound"])
+    assert srd35.main()
+    out = capsys.readouterr().out
+    assert "NOT REACHED" in out and "NOT FOUND" not in out
+
+
+def test_one_kind_of_bonus_counts_once(camp):
+    from lib.game_core import effect_bonus
+    effects = ["Shield of Faith (+2 deflection AC)", "Protection from Evil vs Evil (+2 deflection AC, +2 resistance saves)",
+               "Mage Armor (+4 armor AC)", "Bracers (+3 armor AC)", "Haste (+1 AC)", "Dodge (+1 dodge AC)", "Bane (-1 deflection AC)"]
+    assert effect_bonus(effects, "AC") == {"": 2 + 4 + 1 + 1 - 1} and effect_bonus(effects, "saves") == {"Evil": 2}
+    assert effect_bonus(["A (+1 deflection AC)", "B vs Evil (+3 deflection AC)"], "AC") == {"": 1, "Evil": 2}
+
+
+def test_rounds_per_level_are_not_a_count():
+    assert count_down(["Blur (20% miss, 5 rounds/level)"]) == (["Blur (20% miss, 5 rounds/level)"], [])
+
+
+def test_a_lost_level_can_be_written(camp):
+    pm = PlayerManager(camp[0])
+    pm.award_xp("Ash", 200)
+    assert pm.patch({"level": 4, "xp": 8000, "hp_max": 26})
+    r = pm.award_xp("Ash", 100)
+    assert (r["new_level"], r["current_xp"], r["next_level_xp"]) == (4, 8100, 10000)
+
+
+def test_the_tracker_refuses_nonsense_and_a_second_start(party):
+    world, _ = party
+    assert _tool(world, "gm-combat.sh", "start").returncode == 1
+    assert CombatManager(world).is_active()
+    for args in (("", "5"), ("Orc", "0"), ("Orc", "5", "--count", "0")):
+        assert _tool(world, "gm-combat.sh", "add-enemy", *args).returncode == 1

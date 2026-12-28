@@ -488,8 +488,12 @@ def main():
     m = CombatManager()
     out = None
     if args.action == 'start':
+        if m.is_active():
+            sys.exit(emit_error("a fight is on; gm-combat.sh end closes it first", json_mode=json_mode))
         out = m.start()
     elif args.action == 'add-enemy':
+        if not args.name.strip() or args.hp < 1 or args.count < 1:
+            sys.exit(emit_error("add-enemy needs a name, at least 1 HP and a --count of 1 or more", json_mode=json_mode))
         names = [args.name] if args.count < 2 else [f"{args.name} {n + 1}" for n in range(args.count)]
         try:
             out = [m.add_combatant(n, args.hp, ac=args.ac, initiative=args.init, side=args.side,

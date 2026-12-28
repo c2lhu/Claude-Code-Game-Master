@@ -174,7 +174,8 @@ def test_tracked_spells_and_readied_maneuvers(tmp_path):
 def test_effects_and_level_up_of_the_hero(tmp_path):
     out = _hud(tmp_path, {**HERO, "hp": 9, "level_up_pending": True, "saves": {"fort": 1}, "conditions": [
         "Shield of Faith (+2 deflection to AC)", "Haste (+1 Reflex saves)", "Remove Fear (+4 on saves vs fear)"],
-        "spells": {"slots": {"cleric 2": {"max": 3, "left": 1}}}})
+        "spells": {"slots": {"cleric 2": {"max": 3, "left": 1}}, "uses": {"turn undead": {"max": 3, "left": 2}}}})
+    assert "Uses turn undead 2/3" in out
     assert "AC 21 → 23" in out and "(+4 vs fear)" in out and "level up!" in out and "Slots cleric 2nd 1/3" in out
 
 
@@ -189,3 +190,9 @@ def test_a_battered_party_fits_the_screen(tmp_path):
     assert "Aldous 1/10 (helpless)  Ilarion 0/10 (down)" in lines[at]
     assert "Cedric -2/10 (dying)" in lines[at + 1] and "Blessed by the goddess …)" in lines[at + 1]
     assert all(len(line) <= 80 for line in lines[at:at + 2])
+
+
+def test_one_kind_of_bonus_counts_once_in_the_bar(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "conditions": ["Shield of Faith (+2 deflection AC)", "Ward (+3 deflection AC)",
+                          "Circle vs Evil (+4 deflection AC)", "Haste (+1 AC)"]})
+    assert "AC 21 → 25, 26 vs Evil" in out

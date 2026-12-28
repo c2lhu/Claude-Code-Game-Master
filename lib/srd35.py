@@ -40,7 +40,23 @@ SHORT = 1800
 CLASS_FIRST = {"beguiler", "chameleon", "incarnate", "soul eater", "tempest"}
 
 
+# Sites that could not be reached in this run: "not found" would then be a guess.
+UNREACHED = []
+
+
 def fetch(url, retries=2):
+    try:
+        return _fetch(url, retries)
+    except urllib.error.HTTPError as e:
+        if e.code not in (404, 410):
+            UNREACHED.append(urllib.parse.urlsplit(url).netloc)
+        raise
+    except OSError:
+        UNREACHED.append(urllib.parse.urlsplit(url).netloc)
+        raise
+
+
+def _fetch(url, retries=2):
     f = CACHE / re.sub(r"[^A-Za-z0-9.-]+", "_", url)[-150:]
     if f.exists() and f.stat().st_size:
         return f.read_text("utf8")
@@ -206,6 +222,19 @@ def creature(name):
     return [(url, m.group(1).strip())] if m and "Hit Dice" in m.group(1) else []
 
 
+# dndtools.net also files 3.0 books, whose numbers often changed in 3.5.
+OLD_BOOKS = ("sword-and-fist", "tome-and-blood", "defenders-of-the-faith", "masters-of-the-wild", "song-and-silence",
+             "savage-species", "oriental-adventures", "forgotten-realms-campaign-setting", "magic-of-faerun",
+             "races-of-faerun", "silver-marches", "faiths-pantheons", "faiths-and-pantheons", "lords-of-darkness",
+             "monster-manual-ii--", "monsters-of-faerun", "fiend-folio", "deities-and-demigods", "epic-level-handbook",
+             "manual-of-the-planes", "book-of-vile-darkness", "stronghold-builder", "unapproachable-east")
+
+
+def _edition_order(found):
+    """3.5 before 3.0; among those the Spell Compendium, which has the last word on a spell."""
+    return ("/spell-compendium" not in found[0], any(f"/{b}" in found[0] for b in OLD_BOOKS))[::-1]
+
+
 def class_page(name):
     """[(url, text)] of a class on dndtools.net."""
     try:
@@ -243,7 +272,7 @@ def book(name):
                 body = plain(m.group(0) if m else page)
                 out.append((BOOKS.rstrip("/") + path,
                             re.split(r"Comments|Also appears in|Facebook|Update cookie", body)[0]))
-    return out
+    return sorted(out, key=_edition_order)
 
 
 def shorten(text, full):
@@ -330,9 +359,14 @@ def main():
             continue
         other = creature(name) or book(name)
         for url, text in other[:1 if not a.full else 3]:
-            print(f"=== {name} (not SRD; check the edition) {url}\n{shorten(text, a.full)}")
+            age = "a 3.0 book: numbers may differ in 3.5" if any(f"/{b}" in url for b in OLD_BOOKS) else "check the edition"
+            print(f"=== {name} (not SRD; {age}) {url}\n{shorten(text, a.full)}")
         if not other:
             missing += 1
+            if UNREACHED:
+                print(f"[NOT REACHED] {name}: not in the SRD, and {', '.join(dict.fromkeys(UNREACHED))} did not answer. "
+                      "It may well exist: say so, and try again later")
+                continue
             near = sorted({e[1] for e in entries if key(name) and all(w in words(e[1]) for w in words(name))})
             print(f"[NOT FOUND] {name}. In the SRD with those words: {', '.join(near[:8]) or 'nothing'}")
     return bool(missing)

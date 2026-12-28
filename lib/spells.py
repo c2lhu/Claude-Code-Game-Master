@@ -13,6 +13,8 @@ Kept on the sheet as `spells`:
   gm-spells.sh cast  "Vex"  "Magic Missile" [--level 2]       a higher slot (metamagic)
   gm-spells.sh cast  "Bram" "Cure Serious Wounds" --instead-of "Prayer"   spontaneous cure
   gm-spells.sh restore "Mira" "Fireball"                      cast by mistake, pearl of power
+  gm-spells.sh set   "Bram" prepared.2="bull's strength, web" uses."turn undead"=3 charges."wand of web"=37/50
+  gm-spells.sh use   "Bram" "turn undead"  [--times 5]        daily uses, power points, charges
   gm-spells.sh rest  --all        (or names)                  everything back
   gm-spells.sh show  ["Mira"]
 
@@ -92,15 +94,18 @@ def normalize(spells: Any) -> Dict[str, Dict[str, Any]]:
     """The stored form of anything `set` accepts. Raises ValueError on the rest."""
     if not isinstance(spells, dict):
         raise ValueError("give an object with slots, known or prepared")
-    unknown = set(spells) - {"slots", "known", "prepared"}
+    unknown = set(spells) - {"slots", "known", "prepared", "uses", "charges"}
     if unknown:
-        raise ValueError(f"not part of spells: {', '.join(sorted(unknown))} (slots, known, prepared)")
+        raise ValueError(f"not part of spells: {', '.join(sorted(unknown))} (slots, known, prepared, uses, charges)")
     read = {"slots": _amount, "prepared": _prepared,
             "known": lambda v: _split(v) if isinstance(v, str) else [str(x) for x in v]}
     out: Dict[str, Dict[str, Any]] = {}
     for part, levels in spells.items():
         if not isinstance(levels, dict):
             raise ValueError(f"{part}: write it by spell level, {{\"1\": ...}}")
+        if part in ("uses", "charges"):
+            out[part] = {str(k).strip(): _amount(v) for k, v in levels.items() if str(k).strip()}
+            continue
         out[part] = {lvl: read[part](v) for lvl, v in sorted((_level(k), v) for k, v in levels.items())}
     return out
 
@@ -133,6 +138,9 @@ def summary(sheet: Dict[str, Any]) -> str:
         out.append("Prepared: " + "; ".join(levels))
     if spells.get("known"):
         out.append("Known: " + "; ".join(f"{ordinal(k)}: {', '.join(v)}" for k, v in spells["known"].items()))
+    for part, title in (("uses", "Daily"), ("charges", "Charges")):
+        if spells.get(part):
+            out.append(f"{title}: " + ", ".join(f"{k} {v['left']}/{v['max']}" for k, v in spells[part].items()))
     return ". ".join(out)
 
 
@@ -180,12 +188,35 @@ def is_spell(sheet: Dict[str, Any], condition: str) -> bool:
 
 # ------------------------------------------------------------------ changing a sheet
 
+def written(args: List[str]) -> Any:
+    """What `set` was given: one JSON object, or prepared.2="bull's strength, web" slots.1=4,
+    which survives an apostrophe in the shell."""
+    import json
+    if len(args) == 1 and args[0].lstrip()[:1] in ("{", "["):
+        return json.loads(args[0])
+    out: Dict[str, Dict[str, Any]] = {}
+    for arg in args:
+        m = re.match(r"\s*(\w+)\.([^=]+)=(.*)$", arg, re.S)
+        if not m:
+            raise ValueError(f"cannot read {arg!r}; write prepared.2=\"web, bull's strength\" or slots.1=4 or a JSON object")
+        value: Any = m.group(3).strip()
+        if m.group(1) in ("slots", "uses", "charges"):
+            n = re.fullmatch(r"(?:(\d+)/)?(\d+)", value)
+            if not n:
+                raise ValueError(f"{arg!r}: write 4, or 3/4 for three left of four")
+            value = {"max": int(n.group(2)), "left": int(n.group(1) or n.group(2))}
+        out.setdefault(m.group(1), {})[m.group(2).strip()] = value
+    return out
+
+
 def set_spells(sheet: Dict[str, Any], change: Any) -> None:
     change = normalize(change)
     if not change:
         raise ValueError("nothing to set")
     now = of(sheet)
     for part, levels in change.items():
+        if part in ("uses", "charges"):         # the same thing in other letters is the same thing
+            levels = {next((k for k in now.get(part, {}) if _same(k, name)), name): v for name, v in levels.items()}
         merged = {**now.get(part, {}), **levels}
         now[part] = {k: v for k, v in sorted(merged.items()) if v and v != {"max": 0, "left": 0}}
     sheet["spells"] = {k: v for k, v in now.items() if v}
@@ -242,6 +273,24 @@ def cast(sheet: Dict[str, Any], name: str, level: Any = None, instead_of: Option
     return text
 
 
+def use(sheet: Dict[str, Any], name: str, times: int = 1) -> str:
+    """Spend a daily use (turn undead, rage, power points) or an item's charge."""
+    spells = of(sheet)
+    if times < 1:
+        raise ValueError("--times is 1 or more")
+    for part in ("uses", "charges"):
+        for key, n in spells.get(part, {}).items():
+            if _same(key, name):
+                if n["left"] < times:
+                    raise ValueError(f"{key}: only {n['left']} left of {n['max']}")
+                n["left"] -= times
+                sheet["spells"] = spells
+                return f"{key}: {n['left']}/{n['max']} left" + (" today" if part == "uses" else "")
+    listed = [*spells.get("uses", {}), *spells.get("charges", {})]
+    raise ValueError(f"{name} is not counted here ({', '.join(listed) or 'nothing is'}); "
+                     f"gm-spells.sh set \"<who>\" uses.\"{name}\"=3")
+
+
 def restore(sheet: Dict[str, Any], name: str, level: Any = None) -> str:
     """One use back: a mistake, or a pearl of power."""
     spells, at = of(sheet), None if level is None else _level(level)
@@ -258,6 +307,12 @@ def restore(sheet: Dict[str, Any], name: str, level: Any = None) -> str:
         slot["left"] += 1
         sheet["spells"] = spells
         return f"{ordinal(own)} slot back ({slot['left']}/{slot['max']})"
+    for part in ("uses", "charges"):
+        for key, n in spells.get(part, {}).items():
+            if _same(key, name) and n["left"] < n["max"]:
+                n["left"] += 1
+                sheet["spells"] = spells
+                return f"{key}: {n['left']}/{n['max']}"
     raise ValueError(f"nothing spent to give back for {name}")
 
 
@@ -267,6 +322,8 @@ def rest(sheet: Dict[str, Any]) -> bool:
     spells = of(sheet)
     for slot in spells.get("slots", {}).values():
         slot["left"] = slot["max"]
+    for n in spells.get("uses", {}).values():           # charges don't come back
+        n["left"] = n["max"]
     for entries in spells.get("prepared", {}).values():
         for e in entries:
             e["left"] = e["max"]
@@ -281,7 +338,6 @@ def rest(sheet: Dict[str, Any]) -> bool:
 
 def main() -> int:
     import argparse
-    import json
     from character_schema import first_name
     from cli_output import emit, emit_error, strip_json_flag, wants_json
     from game_core import hp_state
@@ -290,7 +346,8 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="action", required=True)
-    p = sub.add_parser("set"); p.add_argument("who"); p.add_argument("json")
+    p = sub.add_parser("set"); p.add_argument("who"); p.add_argument("what", nargs="+")
+    p = sub.add_parser("use"); p.add_argument("who"); p.add_argument("what"); p.add_argument("--times", type=int, default=1)
     for verb in ("cast", "restore"):
         p = sub.add_parser(verb); p.add_argument("who"); p.add_argument("spell")
         p.add_argument("--level", help="slot level, when it is not the spell's own")
@@ -323,8 +380,10 @@ def main() -> int:
         for name in names:
             sheet = sheets[name]
             if args.action == "set":
-                set_spells(sheet, json.loads(args.json))
+                set_spells(sheet, written(args.what))
                 out[name] = summary(sheet)
+            elif args.action == "use":
+                out[name] = use(sheet, args.what, args.times)
             elif args.action == "cast":
                 hp = sheet.get("hp")
                 hp = hp.get("current") if isinstance(hp, dict) else hp
@@ -349,7 +408,7 @@ def main() -> int:
                 saved = companions.json_ops.save_json("npcs.json", npcs) and saved
             if not saved:
                 raise ValueError("could not save")
-    except ValueError as e:         # includes json.JSONDecodeError
+    except ValueError as e:         # a JSONDecodeError too
         return emit_error(str(e), json_mode=json_mode)
     emit(out, json_mode=True) if json_mode else print("\n".join(f"{n}: {t}" for n, t in out.items()))
     return 0

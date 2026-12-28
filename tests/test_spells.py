@@ -380,3 +380,24 @@ def test_saving_a_sheet_says_what_it_leaves_out(camp):
         {"name": "Zed", "level": 1, "stats": {}, "hp": 5, "spell_slots": {"1": 2}, "conditions": ["Prone"]}))
     saved = json.loads(r.stdout)
     assert any("spell_slots" in w for w in saved["warnings"]) and saved["character"]["conditions"] == ["Prone"]
+
+
+def test_daily_uses_and_charges():
+    s = {}
+    spells.set_spells(s, spells.written(['uses.turn undead=3', "charges.wand of web=1/50", "prepared.2=web, bull's strength x2"]))
+    assert "2/3 left today" in spells.use(s, "Turn Undead")
+    spells.use(s, "wand of web")
+    for bad in (("wand of web", 1), ("turn undead", 3), ("rage", 1), ("turn undead", 0)):
+        with pytest.raises(ValueError):
+            spells.use(s, *bad)
+    assert "bull's strength x2" in spells.summary(s) and "Daily: turn undead 2/3. Charges: wand of web 0/50" in spells.summary(s)
+    spells.rest(s)
+    assert "turn undead 3/3" in spells.summary(s) and "web 0/50" in spells.summary(s)
+    spells.set_spells(s, spells.written(["uses.Turn Undead=4"]))
+    assert list(s["spells"]["uses"].values()) == [{"max": 4, "left": 4}]
+
+
+@pytest.mark.parametrize("bad", [["slots.1=x"], ["slots.1"], ["slots=3"], ["{broken"], ["charges.wand=9/5"]])
+def test_unreadable_set_arguments(bad):
+    with pytest.raises(ValueError):
+        spells.set_spells({}, spells.written(bad))

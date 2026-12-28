@@ -208,6 +208,8 @@ def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
                 elif line not in features:
                     features.append(line)
             sheet['features'] = features
+        elif key == 'xp' and isinstance(value, int) and not isinstance(value, bool):
+            sheet[key] = value          # a level lost: what the next one needs follows from the level
         elif isinstance(sheet.get(key), dict):
             if not isinstance(value, dict):
                 raise ValueError(f"{key} needs an object, not {value!r}")

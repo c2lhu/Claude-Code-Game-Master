@@ -147,8 +147,14 @@ done < <(
           | (capture("(?<n>[+-]\\d+)\\s+(?<gap>([a-z]+\\s+){0,3}?)" + what + "\\b(\\s+(vs\\.?|against)\\s+(?<v>[^,;)]+))?"; "i")
              // empty | select(.gap | test("\\b(fort|ref|will)"; "i") | not))
           | {n: (.n | ltrimstr("+") | tonumber),
+             # named kinds do not add up with their own kind (game_core._stacked)
+             t: ((.gap | capture("\\b(?<t>deflection|natural|armou?r|shield|morale|luck|sacred|profane|insight|resistance|competence|enhancement)\\b"; "i") | .t | ascii_downcase | sub("armour"; "armor")) // ""),
              v: (($text | split("(")[0] | capture("\\b(vs\\.?|against)\\s+(?<v>.+)"; "i") | .v | sub("\\s+$"; "")) // .v // "")} ]
-        | group_by(.v) | map({v: .[0].v, n: (map(.n) | add)}) | map(select(.n != 0));
+        | def total: (map(select(.t == "" or .n < 0) | .n) | add // 0)
+            + (map(select(.t != "" and .n > 0)) | group_by(.t) | map(map(.n) | max) | add // 0);
+          map(select(.v == "")) as $always
+        | group_by(.v) | map({v: .[0].v, n: (if .[0].v == "" then total else (($always + .) | total) - ($always | total) end)})
+        | map(select(.n != 0));
       def signed: if . > 0 then "+\(.)" else "\(.)" end;
       (if .thac0 != null then -1 else 1 end) as $dir
       | (bonus("AC")) as $ac | (($ac | map(select(.v == "") | .n))[0] // 0) as $all
@@ -176,11 +182,11 @@ BAR=""
 # One tagged line per fact: "saves<US>Fort +6  Ref +11", "weapon<US>...". AD&D saves
 # are target numbers, so they carry no sign (those sheets have a thac0).
 US=$'\x1f'
-SAVES="" ; INIT="" ; MOVE="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; STANCE="" ; FEATS=""
+SAVES="" ; INIT="" ; MOVE="" ; SKILLS="" ; WEAPON="" ; READY="" ; SLOTS="" ; USES="" ; STANCE="" ; FEATS=""
 while IFS="$US" read -r TAG TEXT; do
     case "$TAG" in
         saves) SAVES="$TEXT" ;; init) INIT="$TEXT" ;; move) MOVE="$TEXT" ;; skills) SKILLS="$TEXT" ;;
-        weapon) WEAPON="$TEXT" ;; ready) READY="${READY:+$READY; }$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;; feats) FEATS="$TEXT" ;;
+        weapon) WEAPON="$TEXT" ;; ready) READY="${READY:+$READY; }$TEXT" ;; slots) SLOTS="$TEXT" ;; stance) STANCE="$TEXT" ;; uses) USES="$TEXT" ;; feats) FEATS="$TEXT" ;;
     esac
 done < <(
     jq -r '
@@ -217,6 +223,8 @@ done < <(
         # Kept by gm-spells.sh; these win over a hand-written "Spell slots:" line
         ((.spells?.slots? // {}) | to_entries | sort_by(.key) | select(length > 0)
          | "slots\u001f" + (map("\(.key | ordinal) \(.value.left)/\(.value.max)") | join(", "))),
+        ([(.spells?.uses? // {}), (.spells?.charges? // {}) | to_entries[] | "\(.key) \(.value.left)/\(.value.max)"]
+         | select(length > 0) | "uses\u001f" + join(", ")),
         ((.spells?.prepared? // {}) | to_entries | sort_by(.key) | select(length > 0)
          | "ready\u001f" + (map("\(.key | ordinal): " + ([.value[] | select(.left > 0)
              | .name + (if .left > 1 then " x\(.left)" else "" end)] | join(", ") | if . == "" then "none" else . end)) | join("; "))),
@@ -320,6 +328,7 @@ fact "Skills" "$SKILLS"
 fact "Weapon" "$WEAPON"
 fact "Ready" "$READY"
 fact "Slots" "$SLOTS"
+fact "Uses" "$USES"
 fact "Stances" "$STANCE"
 fact "Feats" "$FEATS"
 [ -n "$PARTY" ] && printf '  %sParty%s %s\n' "$DIM" "$RESET" "$PARTY"

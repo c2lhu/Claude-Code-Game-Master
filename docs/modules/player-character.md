@@ -158,9 +158,14 @@ name that doesn't match the loaded sheet is refused by name rather than quietly 
 whoever currently holds the file. A hero already archived to `fallen/` is therefore out of
 reach of this verb — bringing them back means `become()` or a fresh sheet.
 
+## The hero's commands check the name
+
+`gm-player.sh` and `gm-condition.sh` work on `character.json` whatever name they get, so `not_the_hero` refuses
+a name that is a companion's, a combatant's or nobody's. XP paid (a negative `xp`) is the hero's alone in 3.5.
+
 ## Spells left today
 
-`spells` on the flat sheet (hero or companion) holds `slots`, `known` and `prepared` by spell level, each
+`spells` on the flat sheet (hero or companion) holds `slots`, `known` and `prepared` by spell level, `uses` a day and item `charges` by name, each
 with `max` and `left`. `lib/spells.py` is its only writer: `cast` refuses instead of going below zero, and
 only `rest` refills. The scene context, the status bar and the panel read it. In a kit with one XP table,
 a hero saved above level 1 starts with at least that level's XP, and a level gained leaves

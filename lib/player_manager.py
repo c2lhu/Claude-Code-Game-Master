@@ -4,6 +4,7 @@ Player character management module for GM tools
 Handles PC operations: XP, HP, level progression, and character data
 """
 
+import re
 import sys
 import json
 from typing import Dict, List, Optional, Any
@@ -321,6 +322,8 @@ class PlayerManager(EntityManager):
     def award_individual_xp(self, name: str, amount: int) -> Dict[str, Any]:
         """A personal award (`--solo`); AD&D also says how much of a level it is."""
         before = self._load_character(name) or {}
+        if amount < 0 and before and self.world_kit().edition().get('xp_thresholds'):
+            return self._spend_xp(name, before, -amount)
         result = self.award_xp(name, amount)
         if result.get('success') and self.world_kit().edition().get('xp_by_class'):
             from adnd2e import level_share
@@ -329,11 +332,38 @@ class PlayerManager(EntityManager):
                 print(f"That award is {share}")
         return result
 
+    def not_the_hero(self, name: str) -> Optional[str]:
+        """Why a command for the hero must not run for this name, or None when it is
+        theirs. The sheet has no name in its path, so without this, damage meant for a
+        companion lands on the hero."""
+        from character_schema import _TITLES, first_name
+        hero = self._load_character() or {}
+        words = lambda text: set(re.findall(r"\w+", str(text).lower())) - _TITLES
+        same = lambda a, b: re.findall(r"\w+", str(a).lower()) == re.findall(r"\w+", str(b).lower())
+        if not name or not hero.get('name') or same(name, hero['name']) or same(name, hero.get('id') or '') \
+                or name.strip().lower() in ('pc', 'player', 'hero'):
+            return None
+        npcs = self.json_ops.load_json("npcs.json") or {}
+        fight = (self.json_ops.load_json("combat_state.json") or {}).get('combatants') or []
+        others = [(n, "gm-npc.sh") for n, d in npcs.items() if isinstance(d, dict) and d.get('is_party_member')]
+        others += [(c['name'], "gm-combat.sh") for c in fight]
+        others = [(n, tool) for n, tool in others if not same(n, hero['name'])]
+        theirs = next(((n, tool) for n, tool in others if same(n, name)), None)
+        if not theirs and first_name(name) != first_name(hero['name']):
+            theirs = next(((n, tool) for n, tool in others if first_name(n) == first_name(name)), None)
+        if theirs:
+            return f"{theirs[0]} is not the hero ({hero['name']}): use {theirs[1]}"
+        if words(name) & words(hero['name']):
+            return None
+        return f"the hero is {hero['name']}, not {name!r}; nothing was changed"
+
     def award_party_xp(self, name: str, amount: int) -> Dict[str, Any]:
         """Award each share of an encounter: the hero's, and the same to every party
         member, who levels on their own table. Only D&D editions share XP this way;
         other kits keep their own progression and award the hero alone."""
         before = self._load_character(name)
+        if amount < 0 and before and self.world_kit().edition().get('xp_thresholds'):
+            return self._spend_xp(name, before, -amount)
         result = self.award_xp(name, amount)
         if not result.get('success') or not self.world_kit().edition():
             return result
@@ -365,6 +395,23 @@ class PlayerManager(EntityManager):
                       "saves, feats and spells in one command: gm-npc.sh sheet \"<name>\" "
                       "'{\"hp_max\": 62, \"attack_bonus\": 10, \"saves\": {...}, \"+features\": [\"Feats: ...\"]}'")
         return result
+
+    def _spend_xp(self, name: str, char: Dict, cost: int) -> Dict[str, Any]:
+        """XP paid for a spell or an item: the hero's alone, and never so much that a
+        level would be lost."""
+        table, level = self._xp_thresholds(char), int(char.get('level') or 1)
+        have = self._xp_view(char)['current']
+        least = table[level - 1] if 0 < level <= len(table) else 0
+        if have - cost < least:
+            print(f"[ERROR] {char.get('name', name)} has {have} XP and cannot go below {least} at level {level}. "
+                  "A level lost to undead or resurrection is written with gm-player.sh sheet")
+            return {'success': False}
+        char['xp'] = {'current': have - cost, 'next_level': self._xp_view(char)['next_level']}
+        if not self._save_character(name, char):
+            return {'success': False}
+        print(f"XP_SPENT {char.get('name', name)} spent {cost} XP\nXP: {have - cost}/{char['xp']['next_level']}")
+        return {'success': True, 'name': char.get('name', name), 'xp_gained': -cost, 'current_xp': have - cost,
+                'level_up': False, 'old_level': level, 'new_level': level}
 
     def patch(self, patch: Dict[str, Any]) -> bool:
         """Several fields of the hero's sheet in one write (a level-up)."""
@@ -1317,6 +1364,12 @@ def main():
     from cli_output import wants_json, strip_json_flag, emit, emit_error
     json_mode = wants_json()
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
+    if args.action in ('xp', 'award', 'level-check', 'hp', 'kill', 'get', 'show', 'appearance', 'set-appearance',
+                       'gold', 'inventory', 'loot', 'condition') and getattr(args, 'name', None) \
+            and not (args.action == 'inventory' and args.name in ('list', 'add', 'remove')):
+        wrong = PlayerManager().not_the_hero(args.name)
+        if wrong:
+            sys.exit(emit_error(wrong, json_mode=json_mode))
 
     if not args.action:
         parser.print_help()

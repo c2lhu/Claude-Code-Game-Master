@@ -50,3 +50,7 @@ def test_mixed_dice_are_all_rolled():
 def test_nothing_after_the_dice_is_ignored():
     for bad in ("1d8 fire", "1d6+", "2d6+1d", "5", "1d6 1d6", "1d0+1d4"):
         assert _dice(bad).returncode == 1, bad
+
+
+def test_capital_d_and_absurd_counts():
+    assert _dice("2D1+3").stdout.rstrip().endswith("= 5") and _dice("1000000d6").returncode == 1

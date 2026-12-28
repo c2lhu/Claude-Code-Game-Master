@@ -346,7 +346,7 @@ def sheet_gaps(sheet: Dict[str, Any]) -> List[str]:
     named = str(sheet["class"]).lower()
     for caster, first in _CASTERS.items():
         m = re.search(rf"\b{caster}\b\s*(\d*)", named)
-        if m and int(m.group(1) or sheet.get("level") or 1) >= first and not sheet.get("spells"):
+        if m and int(m.group(1) or sheet.get("level") or 1) >= first and not {"slots", "known", "prepared"} & set(sheet.get("spells") or {}):
             gaps.append("spells (gm-spells.sh set)")
             break
     return gaps
@@ -442,6 +442,7 @@ def main():
     p.add_argument("--dc", type=int, required=True)
     p.add_argument("--half", type=int, help="damage; a success takes half")
     p.add_argument("--evasion", action="store_true", help="a success takes none")
+    p.add_argument("--improved-evasion", action="store_true", help="a success takes none, a failure half")
     p = sub.add_parser("check")
     p.add_argument("who", nargs="+", help='"Skill:+7"')
     g = p.add_mutually_exclusive_group(required=True)
@@ -520,8 +521,8 @@ def main():
                 line = (f"🎲 {name}: {mark} {'saves' if r['success'] else 'fails'}" if hidden
                         else f"🎲 {name}: {r['die']}{bonus:+d} = {r['total']} vs DC {args.dc} {mark}")
                 if args.half is not None:
-                    r["damage"] = ((0 if args.evasion else max(min(1, args.half), args.half // 2))
-                                   if r["success"] else args.half)
+                    r["damage"] = ((0 if args.evasion or args.improved_evasion else max(min(1, args.half), args.half // 2))
+                                   if r["success"] else args.half // 2 if args.improved_evasion else args.half)
                     line += f" → {r['damage']}"
                 out.append(r); lines.append(line)
             text = "\n".join(lines)
@@ -552,6 +553,8 @@ def main():
             each = one * args.count // max(1, args.party)
             out = {"per_creature": one, "each": each}
             text = f"{one} XP per creature × {args.count} ÷ {max(1, args.party)} = {each} XP each"
+            if den == "" and int(num) - args.level >= 8:
+                text += "\n(CR 8 or more above the level: the book sets no award, this only continues its table)"
         elif args.action == "turn":
             out = turning(args.level, args.cha, args.bonus)
             text = (f"🎲 Turning: {out['die']}{args.cha + args.bonus:+d} = {out['check']} → undead of up to {out['max_hd']} HD, "

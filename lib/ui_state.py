@@ -59,8 +59,10 @@ def _ready(sheet: Dict[str, Any], features: List[str], conditions: List[str]) ->
 
 
 def _slots(sheet: Dict[str, Any], features: List[str]) -> List[str]:
-    kept = spells_of(sheet).get("slots")
-    return ([f"{ordinal(k)} {v['left']}/{v['max']}" for k, v in kept.items()] if kept
+    spells = spells_of(sheet)
+    kept = spells.get("slots")
+    uses = [f"{k} {v['left']}/{v['max']}" for part in ("uses", "charges") for k, v in spells.get(part, {}).items()]
+    return uses + ([f"{ordinal(k)} {v['left']}/{v['max']}" for k, v in kept.items()] if kept
             else _labelled(features, "spell slots|slots"))
 
 

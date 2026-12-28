@@ -13,6 +13,7 @@ argparse with strip_json_flag(), and route results through emit()/emit_error().
 
 import json
 import os
+import re
 import sys
 
 
@@ -22,10 +23,15 @@ def wants_json(argv=None) -> bool:
     return "--json" in argv or os.environ.get("DM_JSON") == "1"
 
 
+def ascii_minus(text):
+    """'\u22122 AC' -> '-2 AC': a typographic minus before a digit would be read as no number."""
+    return re.sub("[\u2212\u2013\u2012](?=\\d)", "-", str(text))
+
+
 def strip_json_flag(argv=None):
     """Return argv with the --json flag removed (so argparse never sees it)."""
     argv = sys.argv if argv is None else argv
-    return [a for a in argv if a != "--json"]
+    return [ascii_minus(a) for a in argv if a != "--json"]
 
 
 def emit(data=None, message=None, json_mode=False):
