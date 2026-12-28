@@ -467,6 +467,7 @@ See [the player character sheet](modules/player-character.md).
   "notes": [],
   "gold": 0,
   "coins": {"pp": 0, "ep": 0, "sp": 0, "cp": 0},
+  "valuables": [{"name": "gems", "count": 15, "each": 200}],   // each: 0 = not appraised
   "xp": {"current": 0, "next_level": 300},
 
   "conditions": [],

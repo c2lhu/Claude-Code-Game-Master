@@ -75,8 +75,10 @@ fi
 # Sheets differ: xp and hp may be a plain number or an object, and fields may be
 # missing. `at` never fails, so one odd field cannot blank the whole bar. Fields are
 # joined on the unit separator because `read` would swallow empty ones between tabs.
+# A platinum piece is 5 gold in AD&D 2e, 10 later.
+PPGP=$(jq -r 'if .kit == "adnd2e" then 5 else 10 end' "$CAMP/ruleset.json" 2>/dev/null) ; [ -n "$PPGP" ] || PPGP=10
 IFS=$'\x1f' read -r NAME RACE CLASS LEVEL AC TOUCH FLAT THAC0 GP HP_CUR HP_MAX XP_CUR XP_NEXT LIFE LOC < <(
-    jq -r '
+    jq -r --argjson pp "$PPGP" '
       def at(k): if type == "object" then .[k] else null end;
       def num: if type == "number" then . else null end;
       (.hp // (at("vitals") | at("hp"))) as $hp
@@ -87,9 +89,16 @@ IFS=$'\x1f' read -r NAME RACE CLASS LEVEL AC TOUCH FLAT THAC0 GP HP_CUR HP_MAX X
           (.level // (at("progression") | at("level")) // 1),
           (.ac // (at("vitals") | at("ac")) // "?"),
           (.ac_touch // ""), (.ac_flat_footed // ""), (.thac0 // ""),
-          (((.gold // (at("inventory") | at("gold")) // 0) | tostring) + "gp"
+          (. as $s | ((.valuables | if type == "array" then map(select(type == "object" and .name)) else [] end)) as $v
+           | (((.gold // (at("inventory") | at("gold")) // 0) | tostring) + "gp"
             + ((.coins | if type == "object" then . else {} end) as $c
-               | [ ("pp", "ep", "sp", "cp") | select(($c[.] // 0) != 0) | " \($c[.])\(.)" ] | join(""))),
+               | [ ("pp", "ep", "sp", "cp") | select(($c[.] // 0) != 0) | " \($c[.])\(.)" ] | join(""))) as $purse
+           | if ($v | length) == 0 then $purse else
+               (($s.coins | if type == "object" then . else {} end) as $c
+                | (($s.gold | num) // 0) + (($c.pp // 0) * $pp) + (($c.ep // 0) / 2) + (($c.sp // 0) / 10) + (($c.cp // 0) / 100)
+                  + ($v | map(((.count // 1) * (.each // 0))) | add) | floor | tostring) + "gp"
+               + " (" + $purse + " + " + ($v | map((if (.count // 1) > 1 then "\(.count) " else "" end) + .name) | join(", ")) + ")"
+             end),
           (($hp | at("current")) // ($hp | num) // 0),
           (($hp | at("max")) // ($hp | num) // 0),
           (($xp | at("current")) // ($xp | num) // 0),

@@ -154,7 +154,7 @@ const $ = id => document.getElementById(id);
 const greek = /^el/.test(navigator.language) || new URLSearchParams(location.search).get("lang") === "el";
 const T = greek ? {
   party: "Ομάδα", ready: "Έτοιμα", effects: "Ενεργά effects", weapon: "Όπλο", stances: "Stances", skills: "Skills", feats: "Feats",
-  round: n => `Μάχη, γύρος ${n}`, gold: "χρυσά", init: "initiative", move: "κίνηση", levelup: "ανεβαίνει level",
+  round: n => `Μάχη, γύρος ${n}`, gold: "χρυσά", worth: "gp σύνολο", init: "initiative", move: "κίνηση", levelup: "ανεβαίνει level",
   healthy: "Ακμαίος", wounded: "Χτυπημένος", bloodied: "Ματωμένος", critical: "Ετοιμόρροπος", down: "Κάτω",
   waiting: "Σύνδεση με το παιχνίδι…", empty: "Δεν υπάρχει ενεργή καμπάνια. Ξεκίνα μία στο τερματικό με /gm.", nohero: "Η καμπάνια δεν έχει ακόμα ήρωα.",
   lost: "Ο πίνακας σταμάτησε. Τρέξε ξανά: bash tools/gm-ui.sh", newlevel: n => `Level ${n}`, touch: "touch", flat: "flat",
@@ -164,7 +164,7 @@ const T = greek ? {
   sample: { foe: "Εχθρός", place: "Η Πύλη των Σκουριασμένων Κλειδιών", bless: "Bless" },
 } : {
   party: "Party", ready: "Ready", effects: "Active effects", weapon: "Weapon", stances: "Stances", skills: "Skills", feats: "Feats",
-  round: n => `Fight, round ${n}`, gold: "gold", init: "initiative", move: "move", levelup: "levels up",
+  round: n => `Fight, round ${n}`, gold: "gold", worth: "gp in all", init: "initiative", move: "move", levelup: "levels up",
   healthy: "Healthy", wounded: "Wounded", bloodied: "Bloodied", critical: "Critical", down: "Down",
   waiting: "Connecting to the game…", empty: "No active campaign. Start one in the terminal with /gm.", nohero: "This campaign has no hero yet.",
   lost: "The panel has stopped. Run again: bash tools/gm-ui.sh", newlevel: n => `Level ${n}`, touch: "touch", flat: "flat",
@@ -247,6 +247,7 @@ function draw(s) {
   h.save_bonus.forEach(([k, v]) => pairs.push(["b" + k, signed(v), "saves " + (k && "vs " + k)]));
   pairs.push(["gold", h.gold, T.gold]);
   (h.coins || []).forEach(([c, n]) => pairs.push(["coin" + c, n, c]));
+  if (h.worth != null) pairs.push(["worth", h.worth, T.worth]);
   keyed($("pairs"), pairs, p => p[0], () => { const d = el("div"); d.append(el("span", "num"), el("span")); return d; }, (d, p) => {
     if (p[0] === "gold") count(d.children[0], p[1]); else d.children[0].textContent = String(p[1]).replace(/\s*\(base.*/, "");
     d.children[0].classList.toggle("changed", /base/.test(p[1]) || /^ac\d/.test(p[0]));

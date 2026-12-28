@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from combat_manager import CombatManager
 from game_core import effect_bonus, live_ac
+from purse import label, total as wealth, valuables
 from spells import _counted, expended, of as spells_of, ordinal
 
 # Files whose change means the panel must be redrawn.
@@ -83,7 +84,7 @@ def _effects(conditions: List[str]) -> List[Dict[str, str]]:
     return out
 
 
-def hero_state(sheet: Dict[str, Any], low_ac: bool = False) -> Dict[str, Any]:
+def hero_state(sheet: Dict[str, Any], low_ac: bool = False, pp_in_gp: float = 10) -> Dict[str, Any]:
     features, conditions = _texts(sheet.get("features")), _texts(sheet.get("conditions"))
     active = " | ".join(c.lower() for c in conditions if re.match(r"stance:", c, re.I))
     xp = sheet.get("xp")
@@ -113,6 +114,7 @@ def hero_state(sheet: Dict[str, Any], low_ac: bool = False) -> Dict[str, Any]:
         "slots": _slots(sheet, features), "feats": feats,
         "effects": _effects(conditions), "equipment": equipment, "gold": sheet.get("gold") or 0, "xp": xp,
         "coins": [[c, n] for c, n in _dict(sheet.get("coins")).items() if n],
+        "worth": int(wealth(sheet, pp_in_gp)) if valuables(sheet) else None, "valuables": [label(v) for v in valuables(sheet)],
     }
 
 
@@ -144,7 +146,7 @@ def build_state(world_state_dir: str = None) -> Dict[str, Any]:
         "edition": cm.kit.edition().get("label", ""),
         "location": _dict(overview.get("player_position")).get("current_location") or "",
         "date": overview.get("current_date") or "", "time": overview.get("time_of_day") or "",
-        "hero": hero_state(pc, low) if pc else None,
+        "hero": hero_state(pc, low, cm.kit.edition().get("pp_in_gp", 10)) if pc else None,
         "party": [{"name": name, "class": s.get("class") or "", "level": s.get("level") or 1, "hp": _hp(s),
                    "ac": live_ac(s["ac"], _texts(s.get("conditions")), low) if isinstance(s.get("ac"), int) else "?",
                    "effects": _effects(_texts(s.get("conditions"))), "level_up": bool(s.get("level_up_pending"))}

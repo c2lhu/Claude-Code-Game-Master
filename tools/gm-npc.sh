@@ -38,6 +38,7 @@ if [ "$#" -lt 1 ]; then
     echo "  hp <name> <+/-amount>                   Damage/heal party member"
     echo "  xp <name> <+amount>                     Award XP to party member"
     echo "  gold <name> [+/-amount[pp|sp|cp]]       Party member's purse (no amount: show it)"
+    echo "  treasure <name> [add|sell|remove \"gems\" 200 --count 15]  Gems, jewels, art and the total"
     echo "  set <name> <field> <value>              Set stat (ac, level, class, race, attack, damage, hp_max)"
     echo "  sheet <name> '<json>'                   Write several sheet fields at once (level-up)"
     echo "  equip <name> <item>                     Add equipment"
@@ -197,8 +198,8 @@ case "$ACTION" in
         $PYTHON_CMD "$LIB_DIR/npc_manager.py" hp "$NAME" "$1"
         ;;
 
-    gold)
-        $PYTHON_CMD "$LIB_DIR/npc_manager.py" gold "$NAME" "$@"
+    gold|treasure)
+        $PYTHON_CMD "$LIB_DIR/npc_manager.py" "$ACTION" "$NAME" "$@"
         ;;
 
     xp)

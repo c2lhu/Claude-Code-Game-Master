@@ -1044,6 +1044,22 @@ class PlayerManager(EntityManager):
         return {'success': True, 'name': char_name, 'gold_change': amount,
                 'current_gold': char.get('gold', 0), 'coins': char.get('coins') or {}}
 
+    def treasure(self, name: str, args) -> bool:
+        import purse
+        char = self._load_character(name)
+        if not char:
+            print(f"[ERROR] Character '{name}' not found")
+            return False
+        try:
+            changed, text = purse.treasure(char, args, self.world_kit().edition().get('pp_in_gp', 10))
+        except ValueError as e:
+            print(f"[ERROR] {e}")
+            return False
+        if changed and not self._save_character(name, char):
+            return False
+        print(f"{char.get('name', name)}: {text}")
+        return True
+
     @staticmethod
     def _find_item(equipment: List[str], item: str) -> Optional[int]:
         """The item meant: the same text, then whole words, then any part ('3 arrows' is
@@ -1358,6 +1374,9 @@ def main():
     gold_parser.add_argument('amount', nargs='*', help='+50 to gain, -10 to spend, +100pp or -3 sp for other coins. '
                              'Omit to show the purse.')
 
+    from purse import treasure_parser
+    treasure_parser(subparsers)
+
     # Manage inventory
     inv_parser = subparsers.add_parser('inventory', help='Manage character inventory')
     inv_parser.add_argument('name', nargs='?', help='Character name (optional; defaults to active PC)')
@@ -1380,7 +1399,7 @@ def main():
     json_mode = wants_json()
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
     if args.action in ('xp', 'award', 'level-check', 'hp', 'kill', 'get', 'show', 'appearance', 'set-appearance',
-                       'gold', 'inventory', 'loot', 'condition') and getattr(args, 'name', None) \
+                       'gold', 'treasure', 'inventory', 'loot', 'condition') and getattr(args, 'name', None) \
             and not (args.action == 'inventory' and args.name in ('list', 'add', 'remove', 'use')):
         wrong = PlayerManager().not_the_hero(args.name)
         if wrong:
@@ -1584,6 +1603,10 @@ def main():
             sys.exit(1)
         result = manager.modify_gold(args.name, amount, coin)
         if not result.get('success'):
+            sys.exit(1)
+
+    elif args.action == 'treasure':
+        if not manager.treasure(args.name, args):
             sys.exit(1)
 
     elif args.action == 'inventory':

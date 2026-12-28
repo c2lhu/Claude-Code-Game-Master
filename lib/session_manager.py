@@ -921,6 +921,10 @@ class SessionManager(EntityManager):
                 xp_val = xp
             from purse import line as purse_line
             gold = purse_line(char)
+            if char.get('valuables'):
+                from purse import label, total, valuables
+                worth = total(char, (kit.edition() if kit else {}).get('pp_in_gp', 10))
+                gold += f", {', '.join(map(label, valuables(char)))} (TOTAL {int(worth)} gp)"
             conditions = char.get('conditions', [])
             cond_str = ', '.join(conditions) if conditions else '(none)'
             lines.append(f"{name} - Level {level} {race} {cls} | HP: {hp_cur}/{hp_max} | AC: {ac} | XP: {xp_val} | Gold: {gold}")

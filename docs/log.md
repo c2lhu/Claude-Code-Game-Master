@@ -196,3 +196,6 @@ The sheet knew gold only, so platinum and silver were written among the items an
 status bar, the panel and scene context show them all; `gm-npc.sh gold` is the same for a
 companion. Spending more than there is is refused (it used to set the purse to 0 and go on),
 and money added as an item prints a note.
+Gems, jewels and art are `valuables` ([{"name": "gems", "count": 15, "each": 200}]) with their
+own command (`treasure add|sell|remove`); the bar then opens with the total in gold. A platinum
+piece is 5 gp in 2e (`pp_in_gp`), 10 elsewhere.

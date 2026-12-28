@@ -814,6 +814,23 @@ class NPCManager(EntityManager):
         print(f"{name}: {purse.line(sheet)}")
         return True
 
+    def npc_treasure(self, name: str, args) -> bool:
+        import purse
+        from world_kit import WorldKit
+        npcs, name = self._load_party_member(name)
+        if npcs is None:
+            return False
+        try:
+            changed, text = purse.treasure(npcs[name].setdefault('character_sheet', {}), args,
+                                           WorldKit(self._kit_base).edition().get('pp_in_gp', 10))
+        except ValueError as e:
+            print(f"[ERROR] {name}: {e}")
+            return False
+        if changed and not self._save_entities(self.npcs_file, npcs):
+            return False
+        print(f"{name}: {text}")
+        return True
+
     def update_npc_equipment(self, name: str, action: str, item: str) -> bool:
         """
         Add or remove equipment from a party member NPC.
@@ -1180,6 +1197,9 @@ def main():
     xp_parser.add_argument('name', help='NPC name')
     xp_parser.add_argument('amount', help='XP change (+100)')
 
+    from purse import treasure_parser
+    treasure_parser(subparsers)
+
     gold_parser = subparsers.add_parser('gold', help="Party member's purse")
     gold_parser.add_argument('name', help='NPC name')
     gold_parser.add_argument('amount', nargs='*', help='+50, -10, +100pp, -3 sp; omit to show the purse')
@@ -1396,6 +1416,10 @@ def main():
             print(f"[ERROR] Not valid JSON: {e}")
             sys.exit(1)
         if not manager.patch_npc_sheet(args.name, fields):
+            sys.exit(1)
+
+    elif args.action == 'treasure':
+        if not manager.npc_treasure(args.name, args):
             sys.exit(1)
 
     elif args.action == 'gold':

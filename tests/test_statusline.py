@@ -205,3 +205,9 @@ def test_every_coin_is_on_the_bar(tmp_path):
 
 def test_odd_coins_do_not_blank_the_bar(tmp_path):
     assert " 5gp " in _hud(tmp_path, {**HERO, "hp": 5, "xp": 0, "coins": "odd"})
+
+
+def test_gems_and_the_total_are_on_the_bar(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 5, "xp": 0, "gold": 524, "coins": {"sp": 21, "cp": 17},
+                          "valuables": [{"name": "gems", "count": 15, "each": 200}, {"name": "old idol"}, "odd"]})
+    assert "3526gp (524gp 21sp 17cp + 15 gems, old idol)" in out

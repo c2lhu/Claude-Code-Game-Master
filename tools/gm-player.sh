@@ -165,6 +165,11 @@ case "$ACTION" in
         fi
         ;;
 
+    "treasure")
+        # treasure "<name>" · add "gems" 200 --count 15 · sell "gems" --count 5 [--for 900] · remove "gems" --count 2
+        $PYTHON_CMD "$LIB_DIR/player_manager.py" treasure "$@"
+        ;;
+
     "inventory")
         # All positionals are optional: defaults to the active PC and `list`.
         # Forms: `inventory` · `inventory list` · `inventory <name> <action> [item]`.
