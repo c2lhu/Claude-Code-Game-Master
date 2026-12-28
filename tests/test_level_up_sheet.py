@@ -66,7 +66,7 @@ def test_companion_level_up_stays_pending_until_written(camp, capsys):
     assert sheet["hp"] == {"current": 57, "max": 62} and sheet["features"] == ["Feats: Extend Spell"]
     capsys.readouterr()
     PlayerManager(world).award_party_xp("Mira Vane", 10)
-    assert "NOT WRITTEN" not in capsys.readouterr().out
+    assert "NOT WRITTEN YET: Bram" not in capsys.readouterr().out
     assert _tool(world, "gm-npc.sh", "sheet", "Bram", "{broken").returncode == 1
     assert _tool(world, "gm-player.sh", "sheet", '{"hp_max": 47}').returncode == 0
     assert read("character.json")["hp"] == {"current": 44, "max": 47}

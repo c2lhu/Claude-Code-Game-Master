@@ -47,26 +47,60 @@ class CombatManager(EntityManager):
 
     def add_combatant(self, name: str, hp: int, ac: int = 10,
                       initiative: int = 0, side: str = 'enemy',
-                      stats: str = None, touch: int = None, flat: int = None) -> Dict[str, Any]:
+                      stats: str = None, touch: int = None, flat: int = None,
+                      kind: str = None) -> Dict[str, Any]:
         data = self._load()
         if not data.get('active'):
             data = self.start()
+        name = self._free_name(data, name, side)
         combatant = {
             'name': name, 'hp_current': int(hp), 'hp_max': int(hp),
             'ac': int(ac), 'conditions': [], 'initiative': int(initiative), 'side': side,
         }
         if stats:
             combatant['stats'] = stats
-        combatant.update({k: v for k, v in (('touch', touch), ('flat', flat)) if v is not None})
+        combatant.update({k: v for k, v in (('touch', touch), ('flat', flat), ('kind', kind)) if v is not None})
         data.setdefault('combatants', []).append(combatant)
         self._sort(data)
         self._save(data)
         return combatant
 
+    # What 3.5 says of a creature's type: gone at 0 HP, or with no vital spot to hit.
+    DESTROYED_AT_ZERO = {'undead', 'construct'}
+    NO_VITALS = {'undead', 'construct', 'plant', 'ooze', 'elemental'}
+    KINDS = sorted(NO_VITALS)
+
+    def _free_name(self, data, name: str, side: str) -> str:
+        """Two of one name could not be told apart: a second 'Orc' becomes 'Orc 2'."""
+        taken = {c['name'].lower() for c in data.get('combatants', [])}
+        if name.lower() not in taken:
+            return name
+        if side == 'party':
+            raise ValueError(f"{name} is already in this fight")
+        stem, n = re.sub(r"\s+\d+$", "", name), 2
+        while f"{stem} {n}".lower() in taken:
+            n += 1
+        return f"{stem} {n}"
+
+    def no_vitals(self, name: str) -> bool:
+        """Immune to critical hits and sneak attacks?"""
+        c = self._find(self._load(), name) or {}
+        return c.get('kind') in self.NO_VITALS
+
+    def spell_resistance(self, name: str) -> int:
+        """The 'SR 18' in someone's stats; 0 when there is none."""
+        c = self._find(self._load(), name)
+        if c is None:
+            raise ValueError(f"no {name!r} in the tracked fight")
+        m = re.search(r"\bSR\s*:?\s*(\d+)", str(c.get('stats') or ''))
+        return int(m.group(1)) if m else 0
+
     def _fate(self, c) -> tuple:
         """(lethality, lowest tracked HP) for one combatant. Some editions let the
         heroes linger below 0 while their enemies simply die."""
         lethality = self.kit.lethality()
+        if c.get('kind') in self.DESTROYED_AT_ZERO:
+            return {'model': 'gritty'}, 0
         if c.get('side', 'enemy') == 'enemy' and lethality.get('enemies_die_at_zero'):
             return {'model': 'gritty'}, 0
         return lethality, self.kit.hp_floor()
@@ -263,8 +297,8 @@ class CombatManager(EntityManager):
         # Both at once: what touch loses and what flat-footed loses are different bonuses.
         total = sum(values) - (full if len(values) == 2 else 0)
         effects = [str(x) for x in (c.get('conditions') or []) + (list(sheet.get('conditions') or []))
-                   if not (touch and self.NOT_TOUCH.search(str(x).split('(')[0]))
-                   and not (flat and self.NOT_FLAT.search(str(x).split('(')[0]))]
+                   if not (touch and self.NOT_TOUCH.search(str(x)))
+                   and not (flat and self.NOT_FLAT.search(str(x)))]
         return total + effect_bonus(effects, "AC").get("", 0)
 
     SAVES = {'fort': r"F(?:ort(?:itude)?)?", 'ref': r"R(?:ef(?:lex)?)?", 'will': r"W(?:ill)?"}
@@ -381,6 +415,8 @@ def main():
     p.add_argument('--stats', help='attack, saves, specials: kept with the fight, shown on its turn')
     p.add_argument('--touch', type=int, help='touch AC (3.5: rays, touch spells)')
     p.add_argument('--flat', type=int, help='flat-footed AC')
+    p.add_argument('--kind', choices=CombatManager.KINDS,
+                   help='undead and constructs are destroyed at 0 HP; none of these takes critical or sneak damage')
     p.add_argument('--count', type=int, default=1, help='several alike: "Orc 1", "Orc 2", ...')
     p = sub.add_parser('initiative', help='set new numbers: "Orc=4" "Thora=9"'); p.add_argument('values', nargs='+')
     p = sub.add_parser('hp'); p.add_argument('name'); p.add_argument('delta', type=int)
@@ -407,8 +443,11 @@ def main():
         out = m.start()
     elif args.action == 'add-enemy':
         names = [args.name] if args.count < 2 else [f"{args.name} {n + 1}" for n in range(args.count)]
-        out = [m.add_combatant(n, args.hp, ac=args.ac, initiative=args.init, side=args.side,
-                               stats=args.stats, touch=args.touch, flat=args.flat) for n in names]
+        try:
+            out = [m.add_combatant(n, args.hp, ac=args.ac, initiative=args.init, side=args.side,
+                                   stats=args.stats, touch=args.touch, flat=args.flat, kind=args.kind) for n in names]
+        except ValueError as e:
+            sys.exit(emit_error(str(e), json_mode=json_mode))
         out = out[0] if len(out) == 1 else out
     elif args.action == 'initiative':
         try:

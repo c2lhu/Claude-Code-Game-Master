@@ -16,6 +16,8 @@ Kept on the sheet as `spells`:
   gm-spells.sh rest  --all        (or names)                  everything back
   gm-spells.sh show  ["Mira"]
 
+Someone with two casting classes writes the class: {"cleric 1": "bless", "wizard 1": "shield"}.
+
 `set` replaces only the levels it names, and what it writes is ready to use. `cast`
 refuses (exit 1, nothing written) when there is nothing left to cast it with.
 """
@@ -45,10 +47,21 @@ def _counted(item: Any) -> Tuple[str, int]:
 
 
 def _level(key: Any) -> str:
-    m = re.match(r"\s*(\d)(?:st|nd|rd|th)?\s*$", str(key))
+    """'3', '3rd', or 'Cleric 3' for someone with two casting classes."""
+    m = re.match(r"\s*(?:([a-z][a-z' -]*?)\s+)?(\d)(?:st|nd|rd|th)?\s*$", str(key), re.I)
     if not m:
-        raise ValueError(f"spell level {key!r}: write 0 to 9")
-    return m.group(1)
+        raise ValueError(f"spell level {key!r}: write 0 to 9, or 'cleric 3'")
+    return f"{m.group(1).lower()} {m.group(2)}" if m.group(1) else m.group(2)
+
+
+def _fits(key: str, wanted: Optional[str]) -> bool:
+    """Is this the level asked for? A bare '3' is any class's 3rd."""
+    return wanted in (None, key) or (wanted.isdigit() and key[-1] == wanted)
+
+
+def _same(a: str, b: str) -> bool:
+    plain = lambda s: " ".join(str(s).replace("\u2019", "'").lower().split())
+    return plain(a) == plain(b)
 
 
 def _amount(value: Any) -> Dict[str, int]:
@@ -101,6 +114,8 @@ def of(sheet: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 
 
 def ordinal(level: str) -> str:
+    if " " in level:
+        return f"{level[:-2]} {ordinal(level[-1])}"
     return {"0": "0", "1": "1st", "2": "2nd", "3": "3rd"}.get(level, f"{level}th")
 
 
@@ -178,13 +193,16 @@ def set_spells(sheet: Dict[str, Any], change: Any) -> None:
 
 def _entries(spells, name: str, level: Optional[str]):
     """Prepared spells of that name; one marked '(domain)' answers to the bare name too, last."""
-    want = name.strip().lower()
-    here = [(lvl, e) for lvl, entries in spells.get("prepared", {}).items() for e in entries if level in (None, lvl)]
-    return ([x for x in here if x[1]["name"].lower() == want]
-            + [x for x in here if x[1]["name"].lower() == f"{want} (domain)"])
+    here = [(lvl, e) for lvl, entries in spells.get("prepared", {}).items() for e in entries if _fits(lvl, level)]
+    return ([x for x in here if _same(x[1]["name"], name)]
+            + [x for x in here if _same(x[1]["name"], f"{name} (domain)")])
 
 
-def cast(sheet: Dict[str, Any], name: str, level: Optional[int] = None, instead_of: Optional[str] = None) -> str:
+def _known_at(spells, name: str) -> Optional[str]:
+    return next((lvl for lvl, names in spells.get("known", {}).items() if any(_same(name, n) for n in names)), None)
+
+
+def cast(sheet: Dict[str, Any], name: str, level: Any = None, instead_of: Optional[str] = None) -> str:
     """Spend what casting this takes. Returns one line of what is left; raises
     ValueError, leaving the sheet alone, when it cannot be cast."""
     spells, at = of(sheet), None if level is None else _level(level)
@@ -204,18 +222,19 @@ def cast(sheet: Dict[str, Any], name: str, level: Optional[int] = None, instead_
         raise ValueError(f"{instead_of} is not prepared, or is already spent")
     else:
         slots, known = spells.get("slots", {}), spells.get("known", {})
-        own = next((lvl for lvl, names in known.items() if name.strip().lower() in (n.lower() for n in names)), None)
+        own = _known_at(spells, name)
         if found and not slots:
             raise ValueError(f"every {found[0][1]['name']} prepared today is spent")
         if not slots:
             raise ValueError(f"{name} is not prepared. {summary(sheet)}")
         if own is None and (at is None or known):
             raise ValueError(f"{name} is not among the spells known" if known else f"say which slot: --level N for {name}")
-        lvl = at or own
-        if own is not None and lvl < own:
+        mine = [k for k in slots if own is None or k[:-1] == own[:-1]]      # slots of the class that knows it
+        lvl = next((k for k in mine if _fits(k, at or own)), at or own)
+        if own is not None and lvl[-1] < own[-1]:
             raise ValueError(f"{name} is a {ordinal(own)}-level spell; a {ordinal(lvl)} slot is too low")
         if not slots.get(lvl, {}).get("left"):
-            higher = [ordinal(k) for k, v in slots.items() if k > lvl and v["left"]]
+            higher = [ordinal(k) for k in mine if k[-1] > lvl[-1] and slots[k]["left"]]
             raise ValueError(f"no {ordinal(lvl)}-level slot left" + (f"; still open: {', '.join(higher)} (--level)" if higher else ""))
         slots[lvl]["left"] -= 1
         text = f"{name} cast with a {ordinal(lvl)} slot; left: {slots[lvl]['left']}/{slots[lvl]['max']}"
@@ -223,7 +242,7 @@ def cast(sheet: Dict[str, Any], name: str, level: Optional[int] = None, instead_
     return text
 
 
-def restore(sheet: Dict[str, Any], name: str, level: Optional[int] = None) -> str:
+def restore(sheet: Dict[str, Any], name: str, level: Any = None) -> str:
     """One use back: a mistake, or a pearl of power."""
     spells, at = of(sheet), None if level is None else _level(level)
     for lvl, entry in _entries(spells, name, at):
@@ -231,9 +250,10 @@ def restore(sheet: Dict[str, Any], name: str, level: Optional[int] = None) -> st
             entry["left"] += 1
             sheet["spells"] = spells
             return f"{entry['name']} is ready again ({entry['left']}/{entry['max']})"
-    own = at or next((lvl for lvl, names in spells.get("known", {}).items()
-                      if name.strip().lower() in (n.lower() for n in names)), None)
-    slot = spells.get("slots", {}).get(own or "")
+    own, slots = _known_at(spells, name), spells.get("slots", {})
+    if at or own:
+        own = next((k for k in slots if _fits(k, at or own) and (own is None or k[:-1] == own[:-1])), None)
+    slot = slots.get(own or "")
     if slot and slot["left"] < slot["max"]:
         slot["left"] += 1
         sheet["spells"] = spells
@@ -264,6 +284,7 @@ def main() -> int:
     import json
     from character_schema import first_name
     from cli_output import emit, emit_error, strip_json_flag, wants_json
+    from game_core import hp_state
     from npc_manager import NPCManager
     from player_manager import PlayerManager
 
@@ -272,7 +293,7 @@ def main() -> int:
     p = sub.add_parser("set"); p.add_argument("who"); p.add_argument("json")
     for verb in ("cast", "restore"):
         p = sub.add_parser(verb); p.add_argument("who"); p.add_argument("spell")
-        p.add_argument("--level", type=int, help="slot level, when it is not the spell's own")
+        p.add_argument("--level", help="slot level, when it is not the spell's own")
     sub.choices["cast"].add_argument("--instead-of", help="the prepared spell given up (spontaneous cure)")
     p = sub.add_parser("rest"); p.add_argument("who", nargs="*"); p.add_argument("--all", action="store_true")
     p = sub.add_parser("show"); p.add_argument("who", nargs="*")
@@ -305,11 +326,19 @@ def main() -> int:
                 set_spells(sheet, json.loads(args.json))
                 out[name] = summary(sheet)
             elif args.action == "cast":
+                hp = sheet.get("hp")
+                hp = hp.get("current") if isinstance(hp, dict) else hp
+                state = hp_state(hp, players.world_kit().lethality()) if isinstance(hp, int) else "ok"
+                if state in ("dying", "dead") or sheet.get("status") == "dead":
+                    raise ValueError(f"{name} is {'dead' if 'dead' in (state, sheet.get('status')) else 'unconscious'} and cannot cast")
                 out[name] = cast(sheet, args.spell, args.level, args.instead_of)
             elif args.action == "restore":
                 out[name] = restore(sheet, args.spell, args.level)
             elif args.action == "rest":
                 out[name] = "rested; " + (summary(sheet) or "no spells tracked") if rest(sheet) else "nothing was spent"
+                still = [str(c) for c in sheet.get("conditions") or []]
+                if still:
+                    out[name] += f"\n  still on the sheet, remove what has run out: {'; '.join(still)}"
             else:
                 out[name] = summary(sheet) or "no spells tracked"
         if args.action != "show":

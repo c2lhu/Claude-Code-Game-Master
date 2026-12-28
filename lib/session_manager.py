@@ -898,6 +898,9 @@ class SessionManager(EntityManager):
             cond_str = ', '.join(conditions) if conditions else '(none)'
             lines.append(f"{name} - Level {level} {race} {cls} | HP: {hp_cur}/{hp_max} | AC: {ac} | XP: {xp_val} | Gold: {gold}")
             lines.append(f"Conditions: {cond_str}")
+            if char.get('level_up_pending'):
+                lines.append(f"LEVEL UP NOT WRITTEN YET: only the number says {level}. HP, attack, saves, skills, "
+                             "feats and spells with the player, then gm-player.sh sheet")
             spells = spell_summary(char)
             if spells:
                 lines.append(f"Spells: {spells}")

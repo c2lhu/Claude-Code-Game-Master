@@ -206,7 +206,9 @@ def add_condition(conditions: List[str], condition: str) -> List[str]:
     return out
 
 
-_EFFECT = r"([+-]\d+)\s+(?:to\s+)?{}\b"
+# '+2 AC', '+2 deflection to AC', '+1 on saves vs fear'; no comma may stand in between.
+_EFFECT = r"([+-]\d+)\s+((?:[a-z]+\s+){{0,3}}?){}\b(?:\s+(?:vs\.?|against)\s+([^,;)]+))?"
+_ONE_SAVE = re.compile(r"\b(fort|ref|will)", re.I)      # '+1 Reflex saves' is not every save
 
 
 def effect_bonus(conditions: List[str], what: str) -> Dict[str, int]:
@@ -219,10 +221,10 @@ def effect_bonus(conditions: List[str], what: str) -> Dict[str, int]:
     out: Dict[str, int] = {}
     for text in conditions or []:
         found = re.search(_EFFECT.format(what), str(text), re.I)
-        if found:
+        if found and not _ONE_SAVE.search(found.group(2)):
             name = str(text).split("(")[0]
             versus = re.search(r"\b(?:vs\.?|against)\s+(.+)", name, re.I)
-            key = versus.group(1).strip() if versus else ""
+            key = (versus.group(1) if versus else found.group(3) or "").strip()
             out[key] = out.get(key, 0) + int(found.group(1))
     return {k: v for k, v in out.items() if v}
 

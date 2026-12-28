@@ -142,8 +142,12 @@ while IFS=$'\x1f' read -r TAG TEXT; do
 done < <(
     jq -r '
       def bonus(what): [ (.conditions // [])[] | tostring
-          | {n: ((capture("(?<n>[+-]\\d+)\\s+(to\\s+)?" + what + "\\b"; "i") | .n | ltrimstr("+") | tonumber) // 0),
-             v: ((split("(")[0] | capture("\\b(vs\\.?|against)\\s+(?<v>.+)"; "i") | .v | sub("\\s+$"; "")) // "")} ]
+          # the same reading as game_core.effect_bonus
+          | . as $text
+          | (capture("(?<n>[+-]\\d+)\\s+(?<gap>([a-z]+\\s+){0,3}?)" + what + "\\b(\\s+(vs\\.?|against)\\s+(?<v>[^,;)]+))?"; "i")
+             // empty | select(.gap | test("\\b(fort|ref|will)"; "i") | not))
+          | {n: (.n | ltrimstr("+") | tonumber),
+             v: (($text | split("(")[0] | capture("\\b(vs\\.?|against)\\s+(?<v>.+)"; "i") | .v | sub("\\s+$"; "")) // .v // "")} ]
         | group_by(.v) | map({v: .[0].v, n: (map(.n) | add)}) | map(select(.n != 0));
       def signed: if . > 0 then "+\(.)" else "\(.)" end;
       (if .thac0 != null then -1 else 1 end) as $dir
@@ -182,7 +186,7 @@ done < <(
     jq -r '
       def signed: if type == "number" then (if . >= 0 then "+\(.)" else "\(.)" end) else tostring end;
       def cap: (.[0:1] | ascii_upcase) + .[1:];
-      def ordinal: {"0": "0", "1": "1st", "2": "2nd", "3": "3rd"}[.] // . + "th";
+      def ordinal: (.[:-1]) as $class | .[-1:] | $class + ({"0": "0", "1": "1st", "2": "2nd", "3": "3rd"}[.] // . + "th");
       def list(k): (.[k] // []) | if type == "array" then map(select(type == "string")) else [] end;
       # "Readied (5): A, B" -> "A, B" for the first feature with that opening
       def feature(re): [list("features")[] | select(test("^(" + re + ")[^:]*:"; "i")) | sub("^[^:]*:\\s*"; "")][0] // empty;
@@ -296,6 +300,7 @@ divider "$RULEC" "$ORNC"
 printf '%s\n' "$L1"
 printf '%s\n' "$L2"
 
+[ "$(jq -r '.level_up_pending // false' "$CHAR" 2>/dev/null)" = true ] && CONDS="level up!${CONDS:+, $CONDS}"
 fact "Effects" "$CONDS"
 LINE="$SAVES${SAVES_NOW:+  ($SAVES_NOW)}"
 [ -n "$INIT" ] && LINE="${LINE:+$LINE  │  }Initiative $INIT"

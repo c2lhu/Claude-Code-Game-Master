@@ -160,7 +160,9 @@ reach of this verb — bringing them back means `become()` or a fresh sheet.
 `spells` on the flat sheet (hero or companion) holds `slots`, `known` and `prepared` by spell level, each
 with `max` and `left`. `lib/spells.py` is its only writer: `cast` refuses instead of going below zero, and
 only `rest` refills. The scene context, the status bar and the panel read it. In a kit with one XP table,
-a hero saved above level 1 starts with at least that level's XP.
+a hero saved above level 1 starts with at least that level's XP, and a level gained leaves
+`level_up_pending` on the hero too, until `gm-player.sh sheet` writes hit points, class, attack or saves.
+Someone with two casting classes has levels named `cleric 1` and `wizard 1`.
 
 ## Related
 

@@ -169,3 +169,10 @@ def test_tracked_spells_and_readied_maneuvers(tmp_path):
         "slots": {"1": {"max": 5, "left": 3}},
         "prepared": {"2": [{"name": "Web", "max": 2, "left": 2}], "3": [{"name": "Fly", "max": 1, "left": 0}]}}})
     assert "Ready Sudden Leap; 2nd: Web x2; 3rd: none" in out and "Slots 1st 3/5\n" in out
+
+
+def test_effects_and_level_up_of_the_hero(tmp_path):
+    out = _hud(tmp_path, {**HERO, "hp": 9, "level_up_pending": True, "saves": {"fort": 1}, "conditions": [
+        "Shield of Faith (+2 deflection to AC)", "Haste (+1 Reflex saves)", "Remove Fear (+4 on saves vs fear)"],
+        "spells": {"slots": {"cleric 2": {"max": 3, "left": 1}}}})
+    assert "AC 21 → 23" in out and "(+4 vs fear)" in out and "level up!" in out and "Slots cleric 2nd 1/3" in out

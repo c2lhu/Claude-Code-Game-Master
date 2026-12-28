@@ -227,3 +227,156 @@ def test_a_class_named_like_a_monster_is_shown_first(monkeypatch, capsys):
     assert not srd35.main()
     out = capsys.readouterr().out
     assert out.index("the class") < out.index("Magical Beast") and out.count("Magical Beast") == 1
+
+
+# --- edge cases ------------------------------------------------------------------------------
+
+def test_two_casting_classes_keep_their_lists_apart():
+    s = {}
+    spells.set_spells(s, {"prepared": {"Cleric 1": "Bless", "wizard 1st": "Shield, Bless"}})
+    spells.set_spells(s, {"prepared": {"wizard 1": "Sleep"}})
+    assert spells.summary(s) == "Prepared: cleric 1st: Bless; wizard 1st: Sleep"
+    s = {}
+    spells.set_spells(s, {"slots": {"bard 1": 1, "sorcerer 1": 1, "sorcerer 2": 1},
+                          "known": {"bard 1": "Grease", "sorcerer 1": "Shield"}})
+    assert "sorcerer 1st slot; left: 0/1" in spells.cast(s, "Shield")
+    with pytest.raises(ValueError, match="still open: sorcerer 2nd"):
+        spells.cast(s, "Shield")
+    assert "sorcerer 2nd slot" in spells.cast(s, "Shield", level=2)
+    assert "bard 1st slot; left: 0/1" in spells.cast(s, "Grease")
+    assert "bard 1st slot back" in spells.restore(s, "Grease")
+
+
+def test_apostrophes_do_not_matter():
+    s = {}
+    spells.set_spells(s, {"prepared": {"2": "Bull\u2019s Strength"}})
+    assert "0/1" in spells.cast(s, "bull's  strength")
+
+
+def test_the_unconscious_do_not_cast_and_rest_names_old_effects(camp):
+    world, read = camp
+    PlayerManager(world).modify_hp("Mira", -20)
+    r = _tool(world, "gm-spells.sh", "cast", "Mira", "Fireball")
+    assert r.returncode == 1 and "unconscious" in r.stderr and "spent" not in spells.summary(read("character.json"))
+    PlayerManager(world).modify_hp("Mira", 2)                       # 0 HP: disabled, one action
+    assert _tool(world, "gm-spells.sh", "cast", "Mira", "Fireball").returncode == 0
+    PlayerManager(world).modify_condition("Mira", "add", "Bless (+1 attack, 5 min)")
+    assert "remove what has run out: Bless" in _tool(world, "gm-spells.sh", "rest", "Mira").stdout
+
+
+def test_hero_level_up_stays_marked_until_written(camp, capsys):
+    world, read = camp
+    pm = PlayerManager(world)
+    pm.award_xp("Mira", 15000)
+    assert read("character.json")["level_up_pending"]
+    assert "LEVEL UP NOT WRITTEN YET" in SessionManager(world).get_full_context()
+    pm.patch({"+features": ["Feats: Dodge"]})
+    pm.award_xp("Mira", 10)
+    assert "NOT WRITTEN YET: Mira" in capsys.readouterr().out
+    pm.patch({"hp_max": 22})
+    assert "level_up_pending" not in read("character.json")
+
+
+def test_undead_are_destroyed_at_zero_and_have_no_vitals(camp):
+    world, _ = camp
+    cm = CombatManager(world)
+    cm.start()
+    cm.add_combatant("Skeleton", 6, ac=1, kind="undead")
+    cm.add_combatant("Ooze", 6, ac=1, kind="ooze")
+    cm.add_combatant("Orc", 6, ac=1)
+    for name in ("Skeleton", "Orc"):
+        cm.modify_hp(name, -6)
+    assert "💀 Skeleton" in cm.header() and "Orc: 0/6 HP, AC 1 [disabled]" in cm.header()
+    assert cm.no_vitals("Skeleton") and cm.no_vitals("Ooze") and not cm.no_vitals("Orc")
+    hit = lambda who, *a: _tool(world, "gm-d35.sh", "attack", "--bonus", "+90", "--vs", who, "--dmg", "1",
+                                "--crit", "2-20/x4", "--sneak", "100", *a).stdout
+    for _ in range(4):                                              # a natural 1 misses
+        out = hit("Ooze")
+        assert "0 damage" in out or "1 damage" in out and "no vital spots" in out
+        assert "101 damage" in hit("Orc") or "104 damage" in hit("Orc") or "miss" in out or "natural 1" in out
+    assert "no sneak attack against concealment" in hit("Orc", "--miss", "20")
+
+
+def test_two_enemies_never_share_a_name(camp):
+    cm = CombatManager(camp[0])
+    cm.start()
+    assert [cm.add_combatant(n, 5)["name"] for n in ("Orc", "Orc", "Orc 2", "Orc")] == ["Orc", "Orc 2", "Orc 3", "Orc 4"]
+    cm.add_combatant("Mira", 5, side="party")
+    with pytest.raises(ValueError):
+        cm.add_combatant("Mira", 5, side="party")
+
+
+def test_spell_resistance_stays_hidden(camp):
+    world, _ = camp
+    _tool(world, "gm-combat.sh", "add-enemy", "Drow", "9", "--stats", "F+1; SR 77")
+    r = _tool(world, "gm-d35.sh", "sr", "--cl", "9", "--vs", "Drow")
+    assert "resisted" in r.stdout and "77" not in r.stdout
+    assert "gets through" in _tool(world, "gm-d35.sh", "sr", "--cl", "9", "--sr", "5").stdout
+
+
+def test_effects_in_other_words():
+    from lib.game_core import effect_bonus
+    assert effect_bonus(["Shield of Faith (+2 deflection to AC)", "Haste (+1 attack, +1 dodge bonus to AC)"], "AC") == {"": 3}
+    assert effect_bonus(["Resistance (+1 on saves)", "Haste (+1 Reflex saves)", "Remove Fear (+4 on saves vs fear)"],
+                        "saves") == {"": 1, "fear": 4}
+
+
+class Faces:
+    def __init__(self, *faces):
+        self.faces = list(faces)
+
+    def randint(self, a, b):
+        return self.faces.pop(0)
+
+
+@pytest.mark.parametrize("die,max_hd", [(1, 2), (2, 3), (5, 4), (8, 5), (11, 6), (14, 7), (17, 8), (20, 9)])
+def test_turning_follows_the_table(die, max_hd):
+    # cleric 6; Charisma -1 so that every row but the last is reached
+    r = d35.turning(6, -1, rng=Faces(die, 3, 4))
+    assert (r["max_hd"], r["total_hd"], r["destroys_hd"]) == (max_hd, 7 + 6 - 1, 3)
+
+
+def test_turning_result_of_22_or_more():
+    assert d35.turning(6, 4, rng=Faces(20, 1, 1))["max_hd"] == 10
+
+
+def test_epic_levels_add_to_everyone_alike():
+    f = d35.build("fighter 24", {})
+    assert f["attacks"] == [22, 17, 12, 7] and f["saves"] == {"fort": 14, "ref": 8, "will": 8}
+    late = d35.build("wizard 20, fighter 2", {})
+    assert late["bab"] == 11 and late["attacks"] == [11, 6] and late["saves"]["fort"] == 7
+
+
+def test_calculator_refuses_what_it_does_not_know():
+    assert d35.armor_class([("armor", 8), ("dex", 5), ("maxdex", 1)]) == {"ac": 19, "touch": 11, "flat_footed": 18}
+    for bad in (lambda: d35.armor_class([("armour", 4)]), lambda: d35.build("wizard 5", {"foo": 12}),
+                lambda: d35.parse_bonuses("5,5"), lambda: d35.parse_named("Hide")):
+        with pytest.raises(ValueError):
+            bad()
+
+
+def test_a_typo_in_the_damage_is_an_error_even_on_a_miss(camp):
+    r = _tool(camp[0], "gm-d35.sh", "attack", "--bonus", "-90", "--ac", "90", "--dmg", "fire")
+    assert r.returncode == 1 and "bad dice" in r.stderr
+
+
+def test_table_rows_without_dashes_are_read_from_the_left():
+    page = "Level BAB Fort Ref Will Special 0th 1st 2nd 3rd\n3rd +1 +3 +1 +3 4 2\n4th +2 +4 +1 +4 4 3 2\n5th +2 +4 +1 +4 Lore 4 3 2 1\n6th +3 +5 +2 +5 4 3 Class skills"
+    assert d35.slots_from_table(page, 4) == {0: (4, 0), 1: (3, 0), 2: (2, 0)}
+    with pytest.raises(ValueError, match="damaged"):                 # shorter than the level before it
+        d35.slots_from_table(page, 6)
+
+
+def test_class_features_are_found_by_name():
+    page = ("<p>Hit Die : d6.</p><p>Sneak Attack : extra damage</p><p>more about it</p>"
+            "<p>Trapfinding : finds traps</p>")
+    entries = [(srd35.key("Rogue"), "ROGUE", srd35.SRD + "rogue.html", page)]
+    assert srd35.feature(entries, "sneak attack") == [("Rogue", "Sneak Attack : extra damage\nmore about it")]
+    assert srd35.feature(entries, "evasion") == []
+
+
+def test_saving_a_sheet_says_what_it_leaves_out(camp):
+    r = _tool(camp[0], "gm-player.sh", "save-json", json.dumps(
+        {"name": "Zed", "level": 1, "stats": {}, "hp": 5, "spell_slots": {"1": 2}, "conditions": ["Prone"]}))
+    saved = json.loads(r.stdout)
+    assert any("spell_slots" in w for w in saved["warnings"]) and saved["character"]["conditions"] == ["Prone"]

@@ -4,6 +4,7 @@ Read the actual D&D 3.5 rules text instead of remembering it.
 
   srd35.py "power attack" goblin          entries from the SRD, shortened
   srd35.py --full fireball                the whole entry
+  srd35.py "sneak attack" "feature:rage"  a class feature (the prefix when a spell shares the name)
   srd35.py "class:incarnate"              the class, when something else has that name
   srd35.py --grep "attacks of opportunity"   search every SRD entry
   srd35.py "mind flayer" swordsage        not in the SRD: falls through to other sites
@@ -118,6 +119,28 @@ def find(entries, name):
     return out
 
 
+CORE = "barbarian bard cleric druid fighter monk paladin ranger rogue sorcerer wizard".split()
+ALIASES = {"turn undead": "turn or rebuke undead", "rebuke undead": "turn or rebuke undead"}
+
+
+def feature(entries, name):
+    """[(class, text)] of a class feature: 'sneak attack', 'wild shape'. Base classes first."""
+    out = []
+    for _, title, url, page in entries:
+        text = plain(page)
+        if "epic" in url.lower() or not re.search(r"Hit Die\s*:\s*d\d", text[:600]) or re.search(r"class(es)?$", title, re.I):
+            continue
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            m = re.match(r"([A-Z][A-Za-z' ]+?)\s*(?:\((?:Ex|Su|Sp)[^)]*\))?\s*:\s+\S", line)
+            if m and key(m.group(1)) == key(name):
+                end = next((j for j in range(i + 1, len(lines))
+                            if re.match(r"[A-Z][A-Za-z' ]{2,34}(\([^)]*\))?\s*:\s", lines[j]) or lines[j].isupper()), len(lines))
+                out.append((title.title(), "\n".join(lines[i:end])))
+                break
+    return sorted(out, key=lambda x: (x[0].lower() not in CORE, -len(x[1])))
+
+
 def creature(name):
     """[(url, text)] from realmshelps.net; its blocks name the source book at the end."""
     url = CREATURES + urllib.parse.quote("_".join(w[:1].upper() + w[1:] for w in name.split()))
@@ -210,12 +233,26 @@ def main():
                     missing += 1
                     print(f"[NOT FOUND] no class page for {name}")
                 continue
-        hits = find(entries, name)
+        only_feature = name.lower().startswith("feature:")
+        name = name[8:].strip() if only_feature else ALIASES.get(name.lower(), name)
+        hits = [] if only_feature else find(entries, name)
+        owners = feature(entries, name)
+        if owners and not hits:
+            print(f"=== {name}, class feature of {owners[0][0]} (SRD 3.5)\n{shorten(owners[0][1], a.full)}")
+            if len(owners) > 1:
+                print(f"(also: {', '.join(o[0] for o in owners[1:6])})")
+            continue
         if hits:
             _, title, _, text = hits[0]
             print(f"=== {title} (SRD 3.5)\n{shorten(plain(text), a.full)}")
             if len(hits) > 1:
                 print(f"(also: {', '.join(h[1] for h in hits[1:4])})")
+            if owners:
+                print(f"(also a class feature of {owners[0][0]}: \"feature:{name}\")")
+            continue
+        if only_feature:
+            missing += 1
+            print(f"[NOT FOUND] no SRD class feature {name}; for other books read the class: \"class:<name>\"")
             continue
         other = creature(name) or book(name)
         for url, text in other[:1 if not a.full else 3]:

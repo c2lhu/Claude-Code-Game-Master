@@ -213,5 +213,6 @@ def patch_sheet(sheet: Dict[str, Any], patch: Dict[str, Any]) -> List[str]:
         else:
             sheet[key] = value
         changed.append(key.lstrip('+'))
-    sheet.pop('level_up_pending', None)
+    if {'hp_max', 'class', 'level', 'bab', 'attack_bonus', 'saves'} & set(patch):
+        sheet.pop('level_up_pending', None)     # new features alone are not a level-up
     return changed

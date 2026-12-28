@@ -35,4 +35,5 @@ Keep the person, not the arithmetic: same abilities, level, gear and concept. Re
 4. Skill points, a feat at 3rd/6th/9th/…, +1 to an ability at 4th/8th/12th/16th/20th (raises may change saves, AC, DCs).
 5. New class features: `gm-rules.sh --full <class>`. Casters: `gm-d35.sh slots` for the new level, then `gm-spells.sh set` for **every** spell level whose number changed, not only the newest.
 6. Write it all in one command: `gm-player.sh sheet '{"class":"Swordsage 5 / Fighter 4","hp_max":47,"initiative":7,"saves":{"will":9},"skills":{"hide":15},"+features":["Feats: ...","Readied (6): ..."]}'`. A feature line replaces the one with the same label. Then narrate.
+   The hero's sheet says *level up!* until `hp_max`, `class` or the like is written.
 7. **Companions too.** `gm-player.sh xp` raises only their level number and says so. Do steps 2-5 for each (choose for them, in character) and write `gm-npc.sh sheet "<name>" '{...}'` before the scene goes on. The status bar shows *level up!* beside them until you do.

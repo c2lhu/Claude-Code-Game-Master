@@ -10,6 +10,8 @@ command keeps iterative attacks, threats and confirmations out of the GM's head.
          [--pa 3 --hands 2 [--pa-factor 3]] [--times 2] [--dr 5] [--miss 20]
   save   "Guard 1:+3" "Guard 2:+3" --dc 16 [--half 28] [--evasion]
   check  "Hide:+12" --dc 20      |  check "Hide:+12" --vs "Guard Spot:+3"
+  turn   --level 5 --cha 2 [--bonus 2]     turn or rebuke undead
+  sr     --cl 9 --vs "Drow"                caster level against spell resistance
   slots  "sorcerer 6" --score 18      spells per day with the bonus ones (Cha/Int/Wis score)
   xp     --level 4 --cr 3 [--count 2] [--party 3]
   build  "swordsage 3, fighter 1" --abilities str=16,dex=20,con=10,int=12,wis=14,cha=8
@@ -58,12 +60,17 @@ def parse_crit(text: str) -> Tuple[int, int]:
 
 
 def parse_bonuses(text: str) -> List[int]:
-    return [int(b) for b in text.replace(" ", "").split("/")]
+    parts = text.replace(" ", "").split("/")
+    if not all(re.fullmatch(r"[+-]?\d+", b) for b in parts):
+        raise ValueError(f"bad attack bonus {text!r}; write it like +9/+4")
+    return [int(b) for b in parts]
 
 
 def parse_named(text: str) -> Tuple[str, int]:
     """'Guard Spot:+3' -> ('Guard Spot', 3); a bare '+3' has no name."""
     name, sep, bonus = text.rpartition(":")
+    if not re.fullmatch(r"\s*[+-]?\d+\s*", bonus):
+        raise ValueError(f"no bonus in {text!r}; write it like \"Hide:+12\"")
     return (name.strip() if sep else "Roll"), int(bonus)
 
 
@@ -102,6 +109,16 @@ def attack_routine(bonuses: List[int], ac: int, damage: str, threat: int = 20, m
     return {"ac": ac, "attacks": attacks, "hits": sum(a["hit"] for a in attacks),
             "damage": sum(a["damage"] for a in attacks),
             "massive": any(a["damage"] >= 50 for a in attacks)}
+
+
+def turning(level: int, cha: int, bonus: int = 0, rng: Any = random) -> Dict[str, Any]:
+    """Turn or rebuke undead: the strongest that can be affected and how many Hit Dice
+    in all. `level` is the turning level (a paladin's is 3 lower)."""
+    die = rng.randint(1, 20)
+    check = die + cha + bonus
+    most = level + max(-4, min(4, math.ceil(check / 3) - 4))
+    pool = roll("2d6", rng) + level + cha
+    return {"die": die, "check": check, "max_hd": most, "total_hd": max(0, pool), "destroys_hd": level // 2}
 
 
 def power_attack_bonus(points: int, hands: int, two_handed_factor: float = 2) -> int:
@@ -200,17 +217,24 @@ def build(levels: str, abilities: Dict[str, int], human: bool = False) -> Dict[s
     """Everything the class table and ability scores decide. Magic, feats and size
     are not in it: the caller adds them."""
     parsed = parse_levels(levels)
+    if set(abilities) - {"str", "dex", "con", "int", "wis", "cha"}:
+        raise ValueError(f"abilities are str, dex, con, int, wis, cha, not {', '.join(abilities)}")
     mods = {k: ability_mod(v) for k, v in abilities.items()}
     con, intel = mods.get("con", 0), mods.get("int", 0)
     total = sum(n for _, n, _ in parsed)
     # Levels of one class count together even when taken apart (fighter 1, rogue 1, fighter 1).
+    # Class tables count for the first 20 character levels; after that everyone gains alike.
     by_class: Dict[str, Tuple[int, Tuple[int, float, str, int]]] = {}
+    room = 20
     for name, n, spec in parsed:
-        by_class[name] = (by_class.get(name, (0, spec))[0] + n, spec)
+        if room:
+            by_class[name] = (by_class.get(name, (0, spec))[0] + min(n, room), spec)
+        room -= min(n, room)
+    epic = max(0, total - 20)
     bab = sum(int(n * spec[1]) for n, spec in by_class.values())
 
     def save(letter: str, ability: str) -> int:
-        return mods.get(ability, 0) + sum(
+        return mods.get(ability, 0) + epic // 2 + sum(
             2 + n // 2 if letter in spec[2] else n // 3 for n, spec in by_class.values())
 
     hp, skill_points, first = 0, 0, True
@@ -222,7 +246,8 @@ def build(levels: str, abilities: Dict[str, int], human: bool = False) -> Dict[s
             skill_points += gained * 4 if first else gained
             first = False
     return {
-        "level": total, "bab": bab, "attacks": iteratives(bab),
+        "level": total, "bab": bab + (epic + 1) // 2,
+        "attacks": [b + (epic + 1) // 2 for b in iteratives(bab)],      # epic levels bring no extra attacks
         "saves": {"fort": save("f", "con"), "ref": save("r", "dex"), "will": save("w", "wis")},
         "hp_average": math.floor(hp), "skill_points": skill_points,
         "max_ranks": total + 3, "feats": 1 + total // 3 + (1 if human else 0),
@@ -245,8 +270,20 @@ def slots_from_table(text: str, level: int) -> Dict[int, Tuple[int, int]]:
     if not row:
         raise ValueError("no spells-per-day table on that page")
     columns = [int(re.match(r"\d", c).group(0)) for c in head.group(1).split()]
-    cells = row.group(0).split()[-len(columns):]
-    if not all(re.fullmatch(r"\d+(\+1)?|[—–?-]", c) for c in cells):
+    def tail(line: str) -> List[str]:
+        """The spell cells at the end of a row; some pages leave the empty ones out."""
+        cells: List[str] = []
+        for word in reversed(re.sub(r"\s*Class skills\s*$", "", line).split()):
+            if len(cells) == len(columns) or not re.fullmatch(r"\d+(\+1)?|[—–?-]", word):
+                break
+            cells.insert(0, word)
+        return cells
+
+    cells = tail(row.group(0))
+    before = re.search(rf"^{level - 1}(?:st|nd|rd|th)?\s+\+\d.*$", text[head.end():], re.M)
+    short = len(cells) < len(columns) and any(not c[0].isdigit() for c in cells)
+    unsure = len(cells) < len(columns) and level > 1 and not before
+    if short or unsure or (before and len(cells) < len(tail(before.group(0)))):
         raise ValueError(f"the table's row for level {level} is damaged ({row.group(0)}); look it up elsewhere")
     out = {}
     for spell_level, cell in zip(columns, cells):
@@ -280,12 +317,20 @@ def class_text(name: str) -> str:
 _NOT_TOUCH = {"armor", "shield", "natural"}
 _NOT_FLAT = {"dex", "dodge"}
 _STACKS = {"dodge", "size", "other", "circumstance"}
+_AC_TYPES = _NOT_TOUCH | _NOT_FLAT | _STACKS | {
+    "deflection", "insight", "luck", "sacred", "profane", "morale", "competence", "racial", "monk",
+    "str", "con", "int", "wis", "cha"}
 
 
 def armor_class(parts: List[Tuple[str, int]]) -> Dict[str, int]:
     """AC from typed bonuses. Two of the same type don't stack (the better counts),
     except dodge and untyped ones; penalties always apply."""
     kept: Dict[str, int] = {}
+    cap = min((v for k, v in parts if k == "maxdex"), default=None)
+    parts = [(k, min(v, cap) if k == "dex" and cap is not None else v) for k, v in parts if k != "maxdex"]
+    unknown = {k for k, _ in parts} - _AC_TYPES
+    if unknown:
+        raise ValueError(f"unknown AC bonus {', '.join(sorted(unknown))}; use {', '.join(sorted(_AC_TYPES))} or maxdex")
     for kind, value in parts:
         if kind in kept and kind not in _STACKS and value >= 0 and kept[kind] >= 0:
             kept[kind] = max(kept[kind], value)
@@ -345,6 +390,7 @@ def main():
     p.add_argument("--dmg", required=True)
     p.add_argument("--crit", default="20/x2")
     p.add_argument("--extra", help="dice not multiplied on a critical (sneak attack, flaming)")
+    p.add_argument("--sneak", help="sneak attack dice: like --extra, but lost to concealment and on creatures without vitals")
     p.add_argument("--pa", type=int, default=0, help="Power Attack points")
     p.add_argument("--hands", type=int, choices=[1, 2], default=1)
     p.add_argument("--pa-factor", type=float, help="damage per Power Attack point, when a feat changes it (Leap Attack)")
@@ -362,6 +408,15 @@ def main():
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--dc", type=int)
     g.add_argument("--vs", help='opposed: "Guard Spot:+3"')
+    p = sub.add_parser("turn", help="turn or rebuke undead")
+    p.add_argument("--level", type=int, required=True, help="cleric level; paladin level - 3")
+    p.add_argument("--cha", type=int, required=True, help="Charisma modifier")
+    p.add_argument("--bonus", type=int, default=0, help="+2 with 5 ranks of Knowledge (religion)")
+    p = sub.add_parser("sr", help="caster level check against spell resistance")
+    p.add_argument("--cl", type=int, required=True, help="caster level + Spell Penetration")
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--vs", metavar="NAME", help="takes 'SR 18' from the tracked fight and never prints it")
+    target.add_argument("--sr", type=int)
     p = sub.add_parser("slots")
     p.add_argument("levels", help='one class: "wizard 11"')
     p.add_argument("--score", type=int, required=True, help="the class's casting ability, items included")
@@ -385,12 +440,23 @@ def main():
     args = parser.parse_args(argv)
     try:
         if args.action == "attack":
+            if args.dr < 0 or not 0 <= args.miss <= 100 or args.times < 1:
+                raise ValueError("--dr is 0 or more, --miss 0 to 100, --times 1 or more")
+            for dice in filter(None, (args.dmg, args.extra, args.sneak)):
+                roll(dice)              # a typo is an error on a miss too
             if args.vs:
                 from combat_manager import CombatManager
                 args.ac = CombatManager().armor_class(args.vs, args.touch, args.flat)
             elif args.touch or args.flat:
                 raise ValueError("--touch and --flat go with --vs; --ac is the AC to beat as it is")
             low, mult = parse_crit(args.crit)
+            lost = ""
+            if args.vs and CombatManager().no_vitals(args.vs):
+                low, mult, lost = 21, 1, "no vital spots: critical hits and sneak attacks do nothing extra"
+            elif args.sneak and args.miss:
+                lost = "no sneak attack against concealment"
+            if args.sneak and not lost:
+                args.extra = f"{args.extra}+{args.sneak}" if args.extra else args.sneak
             bonuses, damage = parse_bonuses(args.bonus), args.dmg
             if args.pa:
                 factor = float(_house_rules().get("power_attack_two_handed", 2))
@@ -399,7 +465,7 @@ def main():
                           else power_attack_bonus(args.pa, args.hands, factor))
                 damage += f"+{gained}"
             out = attack_routine(bonuses, args.ac, damage, low, mult, args.extra, args.dr, args.miss, args.times)
-            text = _show_attack(out, args.vs or "")
+            text = _show_attack(out, args.vs or "") + (f"\n({lost})" if lost else "")
         elif args.action == "save":
             out, lines = [], []
             for who in args.who:
@@ -438,11 +504,26 @@ def main():
                 lines.append(f"🎲 {name}: {die}{bonus:+d} = {r['total']} vs {target} {mark}")
             text = "\n".join(lines)
         elif args.action == "xp":
+            if not re.fullmatch(r"\d+(/[1-9]\d*)?", args.cr):
+                raise ValueError(f"bad CR {args.cr!r}; write 3 or 1/2")
             num, _, den = args.cr.partition("/")
             one = xp_award(args.level, int(num) / int(den or 1))
             each = one * args.count // max(1, args.party)
             out = {"per_creature": one, "each": each}
             text = f"{one} XP per creature × {args.count} ÷ {max(1, args.party)} = {each} XP each"
+        elif args.action == "turn":
+            out = turning(args.level, args.cha, args.bonus)
+            text = (f"🎲 Turning: {out['die']}{args.cha + args.bonus:+d} = {out['check']} → undead of up to {out['max_hd']} HD, "
+                    f"{out['total_hd']} HD in all, closest first, within 60 ft"
+                    f"\nDestroys (evil: commands) those of {out['destroys_hd']} HD or less" if out["max_hd"] > 0 else
+                    f"🎲 Turning: {out['die']}{args.cha + args.bonus:+d} = {out['check']} → affects nothing")
+        elif args.action == "sr":
+            from combat_manager import CombatManager
+            wall = args.sr if args.vs is None else CombatManager().spell_resistance(args.vs)
+            die = random.randint(1, 20)
+            out = {"die": die, "total": die + args.cl, "through": die + args.cl >= wall}
+            text = (f"🎲 Caster level: {die}{args.cl:+d} = {die + args.cl} " + ("" if args.vs else f"vs SR {wall} ")
+                    + ("✓ the spell gets through" if out["through"] else "✗ resisted"))
         elif args.action == "slots":
             m = re.fullmatch(r"\s*(.+?)\s+(\d+)\s*", args.levels)
             if not m:

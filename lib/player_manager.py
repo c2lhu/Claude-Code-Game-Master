@@ -275,6 +275,8 @@ class PlayerManager(EntityManager):
         leveled_up = new_level > current_level
         if leveled_up:
             char['level'] = new_level
+            if self.world_kit().edition().get('xp_thresholds'):
+                char['level_up_pending'] = True     # until `sheet` writes what the level brings
 
         # Write the canonical XP object (kit-driven next threshold). An explicit XP
         # award is the ONLY thing that puts one on a sheet.
@@ -297,6 +299,8 @@ class PlayerManager(EntityManager):
         }
 
         # Print result
+        if char.get('level_up_pending') and not leveled_up:
+            print(f"LEVEL UP NOT WRITTEN YET: {char.get('name', name)}, level {new_level}. Write it with gm-player.sh sheet")
         if leveled_up:
             print(f"LEVEL_UP {char.get('name', name)} gained {amount} XP and leveled up to Level {new_level}!")
             print(f"XP: {current_xp}/{next_threshold if new_level < max_level else 'MAX'}")

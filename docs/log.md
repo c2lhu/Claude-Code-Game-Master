@@ -17,7 +17,7 @@ Swap `check` for `drift` / `noise` / `index` as needed; the flags never change.
 
 ## 2026-12-28 — D&D 3.5 spellcasters
 
-- `docs/modules/game-core-and-world-kit.md`, `player-character.md` — `gm-spells.sh`, spells per day, what a fight's end leaves alone, starting XP. Stamps not refreshed (okf tool unavailable).
+- `docs/modules/game-core-and-world-kit.md`, `player-character.md` — creature kinds in the tracker, the hero's level-up mark, `gm-spells.sh`, spells per day, what a fight's end leaves alone, starting XP. Stamps not refreshed (okf tool unavailable).
 
 ## 2026-12-26 — level-ups in one write, clean ends of fights
 

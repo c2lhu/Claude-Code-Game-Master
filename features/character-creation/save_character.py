@@ -197,6 +197,12 @@ def save_character(character_data):
         except (ValueError, TypeError) as e:
             return {"error": f"spells: {e}"}
 
+    if character_data.get('conditions'):
+        character['conditions'] = list(character_data['conditions'])
+    dropped = set(character_data) - set(character) - {'attributes', 'stats'}
+    if dropped:
+        warnings.append(f"not saved, this kit's sheet has no such fields: {', '.join(sorted(dropped))}")
+
     # Get the active campaign directory
     campaign_mgr = CampaignManager()
     campaign_dir = campaign_mgr.get_active_campaign_dir()

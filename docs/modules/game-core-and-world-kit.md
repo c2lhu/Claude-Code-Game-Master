@@ -163,6 +163,7 @@ default, so existing campaigns are untouched.
 | Arithmetic (persists nothing) | `gm-d35.sh` → `lib/d35.py` | `gm-adnd2e.sh` → `lib/adnd2e.py` |
 | Rules text: `gm-rules.sh` → `lib/rules_text.py` | `lib/srd35.py`: the SRD, cached in `~/.cache/gm-rules`, then live sites | `lib/wiki2e.py`: a local index of the 2e wiki, built once by `gm-rules.sh setup-2e <dump>` |
 | HP: `lethality: negative-hp`, floor from `hp_floor()`, names from `hp_state()` | 0 disabled, below dying, −10 dead | Death's Door: 0 to −9 dying, −10 dead; enemies die at 0. `"lethality": "gritty"` = dead at 0 |
+| Creature kinds (`gm-combat.sh add-enemy --kind`) | undead and constructs are destroyed at 0; they, oozes, plants and elementals take no critical or sneak damage | not used |
 | Initiative | high first | low first, re-rolled each round with `gm-combat.sh initiative` |
 | When a fight ends | `Expended:` maneuvers and *charging* are removed (`ends_with_fight`); a spell marked that way stays until a rest (`spells.is_spell`) | nothing |
 | Spells left today, hero and companions | `gm-spells.sh` → `lib/spells.py`, kept as `spells` on the sheet; the number per day from `gm-d35.sh slots`, read off the class table | same tool, not used by its skill |
